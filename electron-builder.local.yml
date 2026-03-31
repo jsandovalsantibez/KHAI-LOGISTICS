@@ -1,0 +1,34 @@
+appId: cl.sanai.khai-logistic
+productName: Khai Logistic
+compression: store
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+directories:
+  output: dist-local
+files:
+  - src/**/*
+  - package.json
+  - "!node_modules/sqlite3"
+  - "!node_modules/sqlite3/**/*"
+extraResources:
+  - from: resources/seed
+    to: seed
+    filter:
+      - "**/*"
+asarUnpack:
+  - node_modules/better-sqlite3/**/*
+win:
+  signAndEditExecutable: false
+  target:
+    - target: dir
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

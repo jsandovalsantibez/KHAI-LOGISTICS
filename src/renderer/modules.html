@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Khai Logistic | Modulos</title>
+  <link rel="stylesheet" href="./styles/base.css">
+  <link rel="stylesheet" href="./styles/modules.css">
+</head>
+<body data-view="modules" data-requires-auth="true">
+  <div class="site-bg"></div>
+  <div class="site-noise"></div>
+
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="brand brand--wordmark" href="./modules.html">
+        <span class="brand__copy">
+          <strong>Khai Logistic</strong>
+          <small>Centro de modulos</small>
+        </span>
+      </a>
+
+      <div class="site-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle>
+          <span class="theme-toggle__dot"></span>
+          <span data-theme-toggle-label>Claro</span>
+        </button>
+        <button class="button button--ghost" type="button" data-logout-button hidden>Salir</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell shell-wide">
+    <section class="modules-hero surface">
+      <div>
+        <div class="eyebrow">ERP de escritorio</div>
+        <h1 class="headline">Selecciona el modulo con el que quieres trabajar</h1>
+        <p class="copy">
+          Entra a tu area operativa y continua donde lo dejaste, con tema claro u oscuro y datos locales.
+        </p>
+      </div>
+
+      <div class="modules-session">
+        <span class="modules-session__label">Sesion activa</span>
+        <strong id="modulesSessionName">Cargando...</strong>
+        <small id="modulesSessionRole">Verificando permisos...</small>
+      </div>
+    </section>
+
+    <section class="modules-grid">
+      <a class="module-card module-card--primary" href="./dashboard.html">
+        <span class="module-card__icon" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span class="module-card__eyebrow">Modulo</span>
+        <strong>Logistica</strong>
+        <p>Inventario, salidas, tabla de movimiento y exportacion XLSX multihoja.</p>
+      </a>
+
+      <a class="module-card" href="./history.html">
+        <span class="module-card__icon" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span class="module-card__eyebrow">Modulo</span>
+        <strong>Historial</strong>
+        <p>Calendario interactivo, vista previa y revision completa de tablas exportadas.</p>
+      </a>
+
+      <a class="module-card" href="./admin.html" id="adminModuleCard" hidden>
+        <span class="module-card__icon module-card__icon--admin" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span class="module-card__eyebrow">Modulo</span>
+        <strong>Administracion</strong>
+        <p>Usuarios, permisos y reseteo de contrasenas para la operacion local.</p>
+      </a>
+    </section>
+  </main>
+
+  <script src="./scripts/shell.js"></script>
+  <script src="./scripts/modules.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+{
+  "name": "khai-logistic",
+  "version": "2.0.0",
+  "description": "Aplicacion de escritorio Electron + SQLite para Khai Logistic.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "postinstall": "electron-builder install-app-deps",
+    "check": "node --check src/main/main.js && node --check src/main/database.js && node --check src/main/preload.js && node --check src/renderer/scripts/shell.js && node --check src/renderer/scripts/login.js && node --check src/renderer/scripts/admin.js && node --check src/renderer/scripts/modules.js && node --check src/renderer/scripts/history.js && node --check src/renderer/scripts/dashboard-app.js",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "keywords": [
+    "electron",
+    "sqlite",
+    "desktop",
+    "logistics"
+  ],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "electron": "^41.1.0",
+    "electron-builder": "^26.0.12"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.8.0",
+    "sqlite3": "^6.0.1",
+    "xlsx": "^0.18.5"
+  },
+  "build": {
+    "appId": "cl.sanai.khai-logistic",
+    "productName": "Khai Logistic",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/seed",
+        "to": "seed",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**/*"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        "nsis"
+      ]
+    }
+  }
+}
