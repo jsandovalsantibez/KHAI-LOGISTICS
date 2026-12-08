@@ -1,1 +1,1 @@
-{ "buildCommand": "npm run build", "outputDirectory": "dist", "rewrites": [{ "source": "/((?!assets/|sw.js|manifest.webmanifest).*)", "destination": "/index.html" }] }
+{ "buildCommand": "VITE_OUT_DIR=dist npm run build", "outputDirectory": "dist" }

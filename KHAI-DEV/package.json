@@ -6,7 +6,6 @@
   "scripts": {
     "start": "node server/server.js",
     "set-password": "node scripts/set-password.js",
-    "build:static": "node scripts/build-static.js",
     "check": "node --check server/server.js && node --check web/khai-web.js && node --check web/sw.js"
   },
   "dependencies": {

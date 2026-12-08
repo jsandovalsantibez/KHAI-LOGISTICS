@@ -1,0 +1,1 @@
+window.KHAI_API_URL = "https://ejemplo.trycloudflare.com";

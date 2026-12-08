@@ -14,6 +14,7 @@ const push = require("./push");
 
 const PORT = Number(process.env.PORT || 3000);
 const LEGACY = path.resolve(__dirname, "..", "legacy-web");
+const PUBLIC = path.resolve(__dirname, "..", "public"); // front React compilado (se versiona)
 const WEB = path.resolve(__dirname, "..", "web");
 const DATA_DIR = process.env.KHAI_DATA_DIR || path.resolve(__dirname, "..", "data");
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -161,7 +162,7 @@ async function handleAgent(req, res) {
   }
 }
 
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
+const MIME = { ".jpg": "image/jpeg", ".webp": "image/webp", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
 
 const { transformHtml } = require("./html");
 
@@ -195,17 +196,22 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/healthz") return sendJson(res, 200, { ok: true });
   if (url.pathname === "/vendor/xlsx.js") return serveFile(res, path.join(__dirname, "..", "node_modules", "xlsx", "dist", "xlsx.full.min.js"));
   if (url.pathname === "/config.js") { res.writeHead(200, { "Content-Type": MIME[".js"] }); return res.end("window.KHAI_API_URL = \"\";"); }
-  for (const name of ["khai-web.js", "sw.js", "manifest.webmanifest"]) {
+  for (const name of ["khai-web.js"]) {
     if (url.pathname === "/" + name) return serveFile(res, path.join(WEB, name));
   }
-  // Front clasico (legacy-web): es la interfaz principal. Las rutas /legacy/* se mantienen como alias.
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); } catch (_) { res.writeHead(400); return res.end(); }
-  if (pathname.startsWith("/legacy")) pathname = pathname.slice("/legacy".length) || "/";
-  if (pathname === "/") pathname = "/login.html";
-  const file = safeJoin(LEGACY, pathname);
-  if (!file) { res.writeHead(403); return res.end(); }
-  serveFile(res, file);
+  // Front clasico anterior, disponible en /legacy/.
+  if (pathname === "/legacy") { res.writeHead(302, { Location: "/legacy/login.html" }); return res.end(); }
+  if (pathname.startsWith("/legacy/")) {
+    const file = safeJoin(LEGACY, pathname === "/legacy/" ? "/login.html" : pathname.slice("/legacy".length));
+    if (!file) { res.writeHead(403); return res.end(); }
+    return serveFile(res, file);
+  }
+  // Front React (KHAI-DEV/public); cualquier ruta desconocida cae en index.html.
+  const file = safeJoin(PUBLIC, pathname);
+  if (file && fs.existsSync(file) && fs.statSync(file).isFile()) return serveFile(res, file);
+  serveFile(res, path.join(PUBLIC, "index.html"));
 });
 
 
