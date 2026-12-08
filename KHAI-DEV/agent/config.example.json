@@ -1,0 +1,7 @@
+{
+  "serverUrl": "http://localhost:3000",
+  "agentKey": "PEGAR_AQUI_LA_CLAVE_QUE_IMPRIME_EL_SERVIDOR",
+  "locationValue": "KM90-1",
+  "intervalMinutes": 5,
+  "firebird": { "host": "127.0.0.1", "port": 3050, "user": "SYSDBA", "password": "masterkey", "database": "" }
+}

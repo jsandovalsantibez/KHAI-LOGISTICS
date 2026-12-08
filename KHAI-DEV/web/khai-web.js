@@ -36,5 +36,26 @@
       },
     },
   };
+  // Avisos push: boton flotante para activarlos (necesario un gesto del usuario, sobre todo en iPhone).
+  window.khaiEnablePush = async function () {
+    const reg = await navigator.serviceWorker.ready;
+    if ((await Notification.requestPermission()) !== "granted") throw new Error("Permiso de notificaciones denegado");
+    const key = await call("push:get-key");
+    const pad = "=".repeat((4 - (key.length % 4)) % 4);
+    const bytes = Uint8Array.from(atob((key + pad).replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0));
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
+    await call("push:subscribe", sub.toJSON());
+    return true;
+  };
+  window.addEventListener("load", async () => {
+    if (!localStorage.getItem(KEY) || !("PushManager" in window) || !("Notification" in window)) return;
+    if (Notification.permission === "granted") { window.khaiEnablePush().catch(() => {}); return; }
+    if (Notification.permission !== "default" || location.pathname.endsWith("login.html")) return;
+    const b = document.createElement("button");
+    b.textContent = "Activar avisos";
+    b.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:9999;padding:10px 14px;border-radius:10px;border:0;background:#c9a24b;color:#111;font-weight:600;cursor:pointer";
+    b.onclick = () => window.khaiEnablePush().then(() => b.remove()).catch((e) => { b.textContent = e.message; });
+    document.body.appendChild(b);
+  });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 })();

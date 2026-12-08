@@ -67,3 +67,11 @@ Ver `PLAN-EN-LINEA.md`: lectura de eleventa por Firebird, backend en casa, PWA e
 - Correr: `cd KHAI-DEV && npm install && npm start` (puerto 3000; `KHAI_DATA_DIR` = carpeta de datos, `KHAI_SECRET` = secreto de firma opcional). Datos en `KHAI-DEV/data/` (se copia la base semilla la primera vez).
 - Probado: login, sesión, listar pedidos, rechazo sin token, HTML con shim y xlsx.
 - Pendiente: HTTPS (Cloudflare Tunnel), React+Vite, agente eleventa/Firebird, push de quiebre de stock, bugs 1–4 del diagnóstico, y para Vercel: la API necesita servidor persistente (SQLite), Vercel solo serviría el front.
+
+## Etapa 2 (2026-12-08): React, agente eleventa, push
+- PR 1 mergeado a main (KHAI-DEV con API + PWA).
+- `frontend/`: React + Vite PWA (login, Pedidos con stock, pedido, notificaciones, botón de avisos). `npm run build`; Vercel con `VITE_API_URL` y en el servidor `KHAI_CORS_ORIGIN`. Probado con Playwright contra KHAI-DEV (login → pedido → aviso).
+- Push: `KHAI-DEV/server/push.js` (web-push, claves VAPID en `data/vapid.json`, tabla `push_subscription`). Endpoints `push:get-key`, `push:subscribe`.
+- Agente eleventa: `KHAI-DEV/agent/` (node-firebird). Autodetecta MultiCaja/MonoCaja y columnas de PRODUCTOS; envía a `POST /agent/inventory` con `X-Agent-Key` (data/.agentkey). `ingestAgentInventory` en database.js notifica a superusuarios y usuarios del local cuando un producto pasa a stock bajo. **Sin probar contra Firebird real** (los nombres de columnas son candidatos; usar `npm run discover`).
+- Guía para el PC de la empresa: `GUIA-PC-EMPRESA.md`.
+- Pendiente: React solo cubre Pedidos (Logística, Historial, Admin siguen en el front viejo servido por KHAI-DEV), bugs 1–4, push de pedidos nuevos, voz.
