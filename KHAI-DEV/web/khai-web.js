@@ -3,7 +3,7 @@
   const KEY = "khai.token";
   async function call(op, payload) {
     const token = localStorage.getItem(KEY);
-    const res = await fetch("/api/" + encodeURIComponent(op), {
+    const res = await fetch((window.KHAI_API_URL || "") + "/api/" + encodeURIComponent(op), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
       body: payload === undefined ? "{}" : JSON.stringify(payload),

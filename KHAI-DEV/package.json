@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server/server.js",
     "set-password": "node scripts/set-password.js",
-    "build:web": "npm --prefix ../frontend install && npm --prefix ../frontend run build",
+    "build:static": "node scripts/build-static.js",
     "check": "node --check server/server.js && node --check web/khai-web.js && node --check web/sw.js"
   },
   "dependencies": {
