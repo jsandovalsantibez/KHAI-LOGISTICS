@@ -1,0 +1,9 @@
+{
+  "name": "khai-dev",
+  "version": "0.1.0",
+  "description": "Servidor web de Khai Logistic (API + sitio PWA). Reutiliza src/main/database.js.",
+  "main": "server/server.js",
+  "scripts": { "start": "node server/server.js", "check": "node --check server/server.js && node --check web/khai-web.js && node --check web/sw.js" },
+  "dependencies": { "better-sqlite3": "^12.8.0", "xlsx": "^0.18.5" },
+  "engines": { "node": ">=20" }
+}
