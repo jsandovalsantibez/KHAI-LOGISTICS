@@ -4,7 +4,7 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#5b5bf0",
-  "theme_color": "#5b5bf0",
+  "background_color": "#0f2b33",
+  "theme_color": "#0f2b33",
   "icons": [{ "src": "/assets/ragnar-logo.png", "sizes": "any", "type": "image/png", "purpose": "any" }]
 }

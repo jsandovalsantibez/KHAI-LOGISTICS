@@ -102,6 +102,7 @@ Ver `PLAN-EN-LINEA.md`: lectura de eleventa por Firebird, backend en casa, PWA e
 - `frontend/` (React) queda en el repo sin uso; solo retomarlo si se decide una reescritura real con el mismo diseño.
 
 ## Etapa 7 (2026-12-08): rediseño dashboard (React)
+- Paleta final: cian + turquesa como acento, azul petróleo oscuro (`--slate` #0f2b33) para menú y contraste. Tema oscuro ajustado a esa familia.
 - Koke pidió un dashboard analítico con sidebar, más vivo y claro, con animaciones y responsive. `frontend/` se reescribió: sidebar colapsable (drawer en celular), tema claro por defecto con opción oscura, logo del bulldog, Inicio con KPIs (stock bajo, pedidos pendientes, salidas del mes, salud del stock por local, productos críticos), Pedidos (generar/revisar, umbrales por producto, carga de Excel), Logística (varios orígenes, editar/quitar líneas, Excel + historial), Historial (calendario + detalle), Usuarios (tarjetas + modales), notificaciones y push.
 - Compila a `KHAI-DEV/public` (se commitea, así `git pull` + `npm start` bastan). KHAI-DEV sirve ese front en `/` y el clásico en `/legacy/`.
 - Probado con Playwright (escritorio y móvil): login, pedido, cambio de estado, salida con Excel, historial, usuario nuevo, notificaciones, sidebar colapsado y drawer.

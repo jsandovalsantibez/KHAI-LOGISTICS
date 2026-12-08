@@ -1,4 +1,4 @@
-export const LOC_COLORS = { "KM90-1": "#5b5bf0", "KM90-2": "#8b5cf6", ALMARZA: "#0ea5e9", SANTA_MARIA: "#10b981", TEMUCO: "#f59e0b", TALCA: "#ec4899" };
+export const LOC_COLORS = { "KM90-1": "#0891b2", "KM90-2": "#14b8a6", ALMARZA: "#3b82f6", SANTA_MARIA: "#10b981", TEMUCO: "#f59e0b", TALCA: "#f0566b" };
 export const STATUS = {
   low: { label: "Stock bajo", color: "var(--bad)" },
   medium: { label: "Stock medio", color: "var(--warn)" },
