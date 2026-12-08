@@ -8,6 +8,10 @@
 5. Abrir http://localhost:3000 (React; el front clásico queda en /legacy/). Usuario: el superusuario de la base semilla (la contraseña es la de la app actual).
    - Para usar tus datos actuales: copia `%APPDATA%\khai-logistic\khai-logistic.sqlite3` a `KHAI-DEV\data\` (créala si no existe) **antes** del paso 4.
 
+### Usuario y contraseña
+La base semilla trae el superusuario `cmeriño`. Si no sabes su contraseña (o quieres otro usuario), con el servidor detenido o encendido:
+`npm run set-password -- usuario nuevaClave` (cambia la clave, o crea un superusuario si el usuario no existe).
+
 ## 2. Probar el sitio
 - Desde el celular en la misma WiFi: `http://IP-DEL-PC:3000` (ver IP con `ipconfig`). Permitir el puerto 3000 en el firewall de Windows.
 - Entrar, ir a Pedidos, cargar un Excel de inventario, crear un pedido.
