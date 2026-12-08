@@ -4,7 +4,8 @@ const path = require("path");
 const webpush = require("web-push");
 const db = require("../../src/main/database");
 
-const DATA_DIR = process.env.KHAI_DATA_DIR;
+const DATA_DIR = process.env.KHAI_DATA_DIR || path.resolve(__dirname, "..", "data");
+fs.mkdirSync(DATA_DIR, { recursive: true });
 const vapidFile = path.join(DATA_DIR, "vapid.json");
 if (!fs.existsSync(vapidFile)) fs.writeFileSync(vapidFile, JSON.stringify(webpush.generateVAPIDKeys()), { mode: 0o600 });
 const vapid = JSON.parse(fs.readFileSync(vapidFile, "utf8"));
