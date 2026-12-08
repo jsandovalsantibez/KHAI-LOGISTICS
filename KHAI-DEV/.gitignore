@@ -1,2 +1,4 @@
 node_modules/
 data/
+agent/node_modules/
+agent/config.json

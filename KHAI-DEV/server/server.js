@@ -11,6 +11,8 @@ Module._initPaths();
 
 const db = require("../../src/main/database");
 
+const push = require("./push");
+
 const PORT = Number(process.env.PORT || 3000);
 const RENDERER = path.resolve(__dirname, "..", "..", "src", "renderer");
 const WEB = path.resolve(__dirname, "..", "web");
@@ -73,6 +75,8 @@ const OPS = {
   "notifications:list": () => db.listNotifications(),
   "notifications:read": (_, p) => db.markNotificationRead(p),
   "notifications:read-all": () => db.markAllNotificationsRead(),
+  "push:subscribe": (session, p) => { if (!session) throw new Error("Debes iniciar sesion."); return push.subscribe(session.id, p); },
+  "push:unsubscribe": (session, p) => push.unsubscribe(p),
 };
 // "auth:login" se maneja aparte (emite token). "files:save-workbook" es una descarga en el cliente.
 
@@ -120,6 +124,7 @@ async function handleApi(req, res, url) {
         return sendJson(res, 401, { error: e.message });
       }
     }
+    if (op === "push:get-key") return sendJson(res, 200, { result: push.publicKey() });
     const handler = OPS[op];
     if (!handler) return sendJson(res, 404, { error: "Operacion desconocida" });
 
@@ -127,6 +132,31 @@ async function handleApi(req, res, url) {
     const userId = verifyToken(auth);
     const result = db.runWithSession(userId, (session) => handler(session, payload));
     return sendJson(res, 200, { result: op === "auth:logout" ? { success: true } : result });
+  } catch (e) {
+    return sendJson(res, 400, { error: e.message || "Error" });
+  }
+}
+
+// Clave del agente de eleventa: KHAI_AGENT_KEY o archivo data/.agentkey (se genera sola).
+function loadAgentKey() {
+  if (process.env.KHAI_AGENT_KEY) return process.env.KHAI_AGENT_KEY;
+  const file = path.join(DATA_DIR, ".agentkey");
+  if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(24).toString("hex"), { mode: 0o600 });
+  return fs.readFileSync(file, "utf8").trim();
+}
+const AGENT_KEY = loadAgentKey();
+
+async function handleAgent(req, res) {
+  const given = Buffer.from(String(req.headers["x-agent-key"] || ""));
+  const want = Buffer.from(AGENT_KEY);
+  if (req.method !== "POST" || given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
+    return sendJson(res, 401, { error: "Clave de agente invalida" });
+  }
+  try {
+    const payload = JSON.parse((await readBody(req)) || "{}");
+    const result = db.ingestAgentInventory(payload);
+    if (result.pushText && result.notified.length) push.sendToUsers(result.notified, result.pushText).catch(() => {});
+    return sendJson(res, 200, { ok: true, totalItems: result.totalItems, newlyLow: result.newlyLow });
   } catch (e) {
     return sendJson(res, 400, { error: e.message || "Error" });
   }
@@ -159,6 +189,14 @@ function safeJoin(root, rel) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   res.setHeader("X-Content-Type-Options", "nosniff");
+  const cors = process.env.KHAI_CORS_ORIGIN; // p. ej. https://khai.vercel.app cuando el front vive en Vercel
+  if (cors) {
+    res.setHeader("Access-Control-Allow-Origin", cors);
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    res.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+    if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
+  }
+  if (url.pathname === "/agent/inventory") return handleAgent(req, res);
   if (url.pathname.startsWith("/api/")) return handleApi(req, res, url);
   if (url.pathname === "/healthz") return sendJson(res, 200, { ok: true });
   if (url.pathname === "/vendor/xlsx.js") return serveFile(res, path.join(__dirname, "..", "node_modules", "xlsx", "dist", "xlsx.full.min.js"));
@@ -172,4 +210,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 db.bootstrapDatabase();
-server.listen(PORT, process.env.HOST || "0.0.0.0", () => console.log(`KHAI-DEV escuchando en http://localhost:${PORT}`));
+server.listen(PORT, process.env.HOST || "0.0.0.0", () => { console.log(`KHAI-DEV escuchando en http://localhost:${PORT}`); console.log(`Clave del agente (X-Agent-Key): ${AGENT_KEY}`); });

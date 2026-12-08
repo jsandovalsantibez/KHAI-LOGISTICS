@@ -2379,6 +2379,61 @@ function getAppInfo() {
   };
 }
 
+// Carga de inventario desde el agente de eleventa (sin usuario). Devuelve productos que pasaron a stock bajo.
+function ingestAgentInventory(payload) {
+  bootstrapDatabase();
+  const owner = db.prepare("SELECT id FROM auth_user WHERE is_superuser = 1 AND is_active = 1 ORDER BY id LIMIT 1").get();
+
+  if (!owner) {
+    throw new Error("No hay un superusuario activo para registrar la carga.");
+  }
+
+  return sessionStore.run({ session: null }, () => {
+    refreshCurrentSession(owner.id);
+    const locationValue = requireLocationAccess(payload?.locationValue);
+    let before = null;
+
+    try {
+      before = getInventoryOverview({ locationValue });
+    } catch (_) {}
+
+    const previous = new Map((before?.items || []).map((item) => [item.code, item.stockStatus]));
+    const after = saveInventoryUpload({ ...payload, locationValue, fileName: payload?.fileName || "eleventa (agente)" });
+    const newlyLow = previous.size
+      ? after.items.filter((item) => item.stockStatus === "low" && previous.has(item.code) && previous.get(item.code) !== "low")
+      : [];
+    const userIds = new Set(listActiveSuperuserIds());
+
+    db.prepare(`
+      SELECT user_location_access.user_id AS id FROM user_location_access
+      JOIN auth_user ON auth_user.id = user_location_access.user_id
+      WHERE user_location_access.location_value = ? AND auth_user.is_active = 1
+    `).all(locationValue).forEach((row) => userIds.add(Number(row.id)));
+
+    let notified = [];
+
+    if (newlyLow.length) {
+      const names = newlyLow.slice(0, 3).map((item) => item.product).join(", ");
+      const message = `${newlyLow.length} producto(s) quedaron con stock bajo en ${after.locationLabel}: ${names}${newlyLow.length > 3 ? "..." : ""}`;
+      notified = [...userIds];
+      createNotifications(notified, {
+        typeKey: "stock-low",
+        title: "Quiebre de stock",
+        message,
+        payload: { locationValue, codes: newlyLow.map((item) => item.code).slice(0, 50) },
+      });
+      return { summary: after.summary, totalItems: after.totalItems, newlyLow: newlyLow.length, notified, pushText: { title: "Quiebre de stock", body: message } };
+    }
+
+    return { summary: after.summary, totalItems: after.totalItems, newlyLow: 0, notified, pushText: null };
+  });
+}
+
+function getRawDb() {
+  bootstrapDatabase();
+  return db;
+}
+
 function runWithSession(userId, fn) {
   return sessionStore.run({ session: null }, () => {
     bootstrapDatabase();
@@ -2388,6 +2443,8 @@ function runWithSession(userId, fn) {
 }
 
 module.exports = {
+  ingestAgentInventory,
+  getRawDb,
   runWithSession,
   bootstrapDatabase,
   getAppInfo,
