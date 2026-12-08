@@ -9,6 +9,10 @@ const Module = require("module");
 process.env.NODE_PATH = [path.join(__dirname, "..", "node_modules"), process.env.NODE_PATH || ""].join(path.delimiter);
 Module._initPaths();
 
+// Carpeta de datos: debe fijarse antes de cargar database.js y push.js.
+process.env.KHAI_DATA_DIR = process.env.KHAI_DATA_DIR || path.resolve(__dirname, "..", "data");
+fs.mkdirSync(process.env.KHAI_DATA_DIR, { recursive: true });
+
 const db = require("../../src/main/database");
 
 const push = require("./push");
