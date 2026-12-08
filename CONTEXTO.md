@@ -106,3 +106,10 @@ Ver `PLAN-EN-LINEA.md`: lectura de eleventa por Firebird, backend en casa, PWA e
 - Koke pidió un dashboard analítico con sidebar, más vivo y claro, con animaciones y responsive. `frontend/` se reescribió: sidebar colapsable (drawer en celular), tema claro por defecto con opción oscura, logo del bulldog, Inicio con KPIs (stock bajo, pedidos pendientes, salidas del mes, salud del stock por local, productos críticos), Pedidos (generar/revisar, umbrales por producto, carga de Excel), Logística (varios orígenes, editar/quitar líneas, Excel + historial), Historial (calendario + detalle), Usuarios (tarjetas + modales), notificaciones y push.
 - Compila a `KHAI-DEV/public` (se commitea, así `git pull` + `npm start` bastan). KHAI-DEV sirve ese front en `/` y el clásico en `/legacy/`.
 - Probado con Playwright (escritorio y móvil): login, pedido, cambio de estado, salida con Excel, historial, usuario nuevo, notificaciones, sidebar colapsado y drawer.
+
+## Etapa 8 — Rediseño "300% mejor" (dashboard, gráficos, calendarios)
+- Backend: tabla `stock_snapshot` (una foto por local/día al cargar inventario), `getStats` y op `stats:get` (series diarias de stock/pedidos/salidas, comparación con período anterior, top productos).
+- Frontend: `charts.jsx` (Sparkline, AreaChart, BarChart, Donut, HBars), `Calendar.jsx` (CalendarGrid con marcadores/heat, RangePicker con atajos), `Dashboard.jsx` nuevo (hero animado, filtros por local y rango, KPIs con sparklines, tendencias, actividad reciente, salud por local).
+- Historial y "Revisar pedidos" usan CalendarGrid con puntos de color por estado; filtro por día.
+- Animaciones: transición de vistas, gráficos que se dibujan, contadores, skeleton, formas flotantes.
+- Pruebas: Playwright desktop/oscuro/móvil sin errores de consola.

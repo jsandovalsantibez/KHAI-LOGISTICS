@@ -319,6 +319,18 @@ function ensureAppSchema() {
       ON movement_export_line (sheet_id, position ASC);
   `);
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS stock_snapshot (
+      location_value TEXT NOT NULL,
+      day TEXT NOT NULL,
+      total INTEGER NOT NULL DEFAULT 0,
+      low INTEGER NOT NULL DEFAULT 0,
+      medium INTEGER NOT NULL DEFAULT 0,
+      high INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (location_value, day)
+    );
+  `);
+
   // Migraciones: Inv. Minimo / Maximo de eleventa por producto.
   const inventoryColumns = db.prepare("PRAGMA table_info(location_inventory)").all().map((column) => column.name);
 
@@ -1926,7 +1938,17 @@ function saveInventoryUpload(payload) {
 
   transaction();
 
-  return getInventoryOverview({ locationValue });
+  const overview = getInventoryOverview({ locationValue });
+  recordStockSnapshot(locationValue, overview.summary);
+  return overview;
+}
+
+// Foto diaria del stock por local (alimenta las tendencias del dashboard).
+function recordStockSnapshot(locationValue, summary) {
+  db.prepare(`
+    INSERT INTO stock_snapshot (location_value, day, total, low, medium, high) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(location_value, day) DO UPDATE SET total = excluded.total, low = excluded.low, medium = excluded.medium, high = excluded.high
+  `).run(locationValue, nowSql().slice(0, 10), summary.total, summary.low, summary.medium, summary.high);
 }
 
 function updateInventoryThreshold(payload) {
@@ -2459,6 +2481,105 @@ function ingestAgentInventory(payload) {
   });
 }
 
+function shiftDay(day, delta) {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+}
+
+// Estadisticas del dashboard inicial: tendencias, comparacion con el periodo anterior y rankings.
+function getStats(payload) {
+  bootstrapDatabase();
+  const session = requireSession();
+  const allowed = session.isSuperuser ? getAllLocationValues() : session.locationAccess;
+  const wanted = Array.isArray(payload?.locations) ? payload.locations.map(normalizeLocationValue).filter(Boolean) : [];
+  const locations = wanted.length ? wanted.filter((value) => allowed.includes(value)) : allowed;
+  const today = nowSql().slice(0, 10);
+  const valid = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ""));
+  const to = valid(payload?.to) ? payload.to : today;
+  const from = valid(payload?.from) ? payload.from : shiftDay(to, -29);
+  const empty = {
+    from, to, locations, days: [], stock: [], orders: [], moves: [], totals: { orders: 0, ordersUnits: 0, moves: 0, movesUnits: 0 },
+    prev: { orders: 0, ordersUnits: 0, moves: 0, movesUnits: 0 }, topMoved: [], topRequested: [], ordersByLocation: [], movesByDestination: [], ordersByStatus: {},
+  };
+
+  if (!locations.length || from > to) {
+    return empty;
+  }
+
+  const days = [];
+  for (let day = from; day <= to && days.length < 400; day = shiftDay(day, 1)) {
+    days.push(day);
+  }
+
+  const { clause, params } = buildInClause(locations);
+  const span = days.length;
+  const prevTo = shiftDay(from, -1);
+  const prevFrom = shiftDay(prevTo, -(span - 1));
+
+  const snapshots = db.prepare(`SELECT location_value, day, total, low, medium, high FROM stock_snapshot WHERE location_value IN (${clause}) AND day <= ? ORDER BY day ASC`).all(...params, to);
+  const lastByLocation = new Map();
+  let cursor = 0;
+  const stock = [];
+
+  days.forEach((day) => {
+    while (cursor < snapshots.length && snapshots[cursor].day <= day) {
+      lastByLocation.set(snapshots[cursor].location_value, snapshots[cursor]);
+      cursor += 1;
+    }
+
+    if (lastByLocation.size) {
+      const acc = { date: day, total: 0, low: 0, medium: 0, high: 0 };
+      lastByLocation.forEach((row) => { acc.total += row.total; acc.low += row.low; acc.medium += row.medium; acc.high += row.high; });
+      stock.push(acc);
+    }
+  });
+
+  const orderRows = db.prepare(`
+    SELECT substr(created_at, 1, 10) AS day, status_key, COUNT(*) AS c, COALESCE(SUM(total_requested_units), 0) AS u
+    FROM order_request WHERE location_value IN (${clause}) AND substr(created_at, 1, 10) BETWEEN ? AND ? GROUP BY day, status_key
+  `).all(...params, from, to);
+  const orderMap = new Map();
+  const ordersByStatus = {};
+  orderRows.forEach((row) => {
+    const entry = orderMap.get(row.day) || { date: row.day, count: 0, units: 0 };
+    entry.count += row.c; entry.units += row.u; orderMap.set(row.day, entry);
+    ordersByStatus[row.status_key] = (ordersByStatus[row.status_key] || 0) + row.c;
+  });
+
+  const moveRows = db.prepare(`
+    SELECT movement_date AS day, COUNT(*) AS c, COALESCE(SUM(total_units), 0) AS u
+    FROM movement_export WHERE destination_value IN (${clause}) AND movement_date BETWEEN ? AND ? GROUP BY movement_date
+  `).all(...params, from, to);
+  const moveMap = new Map(moveRows.map((row) => [row.day, { date: row.day, count: row.c, units: row.u }]));
+
+  const sumOrders = (a, b) => db.prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(total_requested_units), 0) AS u FROM order_request WHERE location_value IN (${clause}) AND substr(created_at, 1, 10) BETWEEN ? AND ?`).get(...params, a, b);
+  const sumMoves = (a, b) => db.prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(total_units), 0) AS u FROM movement_export WHERE destination_value IN (${clause}) AND movement_date BETWEEN ? AND ?`).get(...params, a, b);
+  const o = sumOrders(from, to), m = sumMoves(from, to), po = sumOrders(prevFrom, prevTo), pm = sumMoves(prevFrom, prevTo);
+
+  const topMoved = db.prepare(`
+    SELECT l.code AS code, MAX(l.product) AS product, SUM(l.total) AS units
+    FROM movement_export_line l JOIN movement_export_sheet s ON s.id = l.sheet_id JOIN movement_export e ON e.id = s.export_id
+    WHERE e.destination_value IN (${clause}) AND e.movement_date BETWEEN ? AND ? GROUP BY l.code ORDER BY units DESC LIMIT 6
+  `).all(...params, from, to);
+  const topRequested = db.prepare(`
+    SELECT l.code AS code, MAX(l.product) AS product, SUM(l.total_requested_units) AS units
+    FROM order_request_line l JOIN order_request r ON r.id = l.order_id
+    WHERE r.location_value IN (${clause}) AND substr(r.created_at, 1, 10) BETWEEN ? AND ? GROUP BY l.code ORDER BY units DESC LIMIT 6
+  `).all(...params, from, to);
+  const ordersByLocation = db.prepare(`SELECT location_value AS value, COUNT(*) AS count FROM order_request WHERE location_value IN (${clause}) AND substr(created_at, 1, 10) BETWEEN ? AND ? GROUP BY location_value ORDER BY count DESC`).all(...params, from, to);
+  const movesByDestination = db.prepare(`SELECT destination_value AS value, COALESCE(SUM(total_units), 0) AS units, COUNT(*) AS count FROM movement_export WHERE destination_value IN (${clause}) AND movement_date BETWEEN ? AND ? GROUP BY destination_value ORDER BY units DESC`).all(...params, from, to);
+
+  return {
+    from, to, locations, days, stock,
+    orders: days.map((day) => orderMap.get(day) || { date: day, count: 0, units: 0 }),
+    moves: days.map((day) => moveMap.get(day) || { date: day, count: 0, units: 0 }),
+    totals: { orders: o.c, ordersUnits: o.u, moves: m.c, movesUnits: m.u },
+    prev: { orders: po.c, ordersUnits: po.u, moves: pm.c, movesUnits: pm.u },
+    topMoved, topRequested, ordersByLocation, movesByDestination, ordersByStatus,
+  };
+}
+
 function getRawDb() {
   bootstrapDatabase();
   return db;
@@ -2473,6 +2594,7 @@ function runWithSession(userId, fn) {
 }
 
 module.exports = {
+  getStats,
   ingestAgentInventory,
   getRawDb,
   runWithSession,
