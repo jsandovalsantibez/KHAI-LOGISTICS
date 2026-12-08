@@ -64,6 +64,10 @@
       return "./history.html";
     }
 
+    if (next === "orders") {
+      return "./orders.html";
+    }
+
     return "./modules.html";
   }
 

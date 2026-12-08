@@ -8,13 +8,14 @@
 
   const state = {
     month: todayMonthKey(),
+    activityFilter: "all",
     items: [],
     recordsByDate: new Map(),
     selectedDate: "",
-    selectedExportId: null,
+    selectedRecordKey: "",
     selectedSheetId: null,
-    exportCache: new Map(),
-    totalExports: 0,
+    recordCache: new Map(),
+    totalRecords: 0,
     minMonth: null,
     maxMonth: null,
   };
@@ -24,6 +25,7 @@
     totalExports: gid("historyTotalExports"),
     selectedDateLabel: gid("historySelectedDateLabel"),
     monthTitle: gid("historyMonthTitle"),
+    typeFilter: gid("historyTypeFilter"),
     prevMonth: gid("historyPrevMonth"),
     nextMonth: gid("historyNextMonth"),
     calendarGrid: gid("historyCalendarGrid"),
@@ -58,6 +60,12 @@
   }
 
   function bind() {
+    el.typeFilter?.addEventListener("change", () => {
+      hidePreview();
+      state.activityFilter = String(el.typeFilter.value || "all");
+      void applyActivityFilter();
+    });
+
     el.prevMonth.addEventListener("click", () => {
       hidePreview();
       void loadMonth(shiftMonth(state.month, -1));
@@ -69,14 +77,14 @@
     });
 
     el.dayList.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-history-export]");
+      const button = event.target.closest("[data-history-record]");
 
       if (!button) {
         return;
       }
 
       hidePreview();
-      void selectExport(Number(button.dataset.historyExport));
+      void selectRecord(String(button.dataset.historyRecord || ""));
     });
 
     el.sheetTabs.addEventListener("click", (event) => {
@@ -95,7 +103,7 @@
   }
 
   async function loadMonth(monthKey) {
-    el.calendarNote.textContent = "Cargando historial del mes...";
+    el.calendarNote.textContent = "Cargando actividad del mes...";
 
     try {
       const result = await historyApi.listMonth({ month: monthKey });
@@ -103,34 +111,20 @@
       state.month = result?.month || monthKey;
       state.items = Array.isArray(result?.items) ? result.items : [];
       state.recordsByDate = groupRecordsByDate(state.items);
-      state.totalExports = Number(result?.totalExports || 0);
+      state.totalRecords = Number(result?.totalExports || 0);
       state.minMonth = result?.minMonth || null;
       state.maxMonth = result?.maxMonth || null;
 
-      renderHeaderStats();
-      renderCalendar();
-      updateMonthNavigation();
-      el.calendarNote.textContent = state.items.length
-        ? "Pasa el mouse sobre una fecha con actividad para ver una mini vista previa."
-        : "Todavia no hay salidas guardadas en este mes.";
-
-      const preferredDate = resolvePreferredDate();
-
-      if (preferredDate) {
-        await selectDate(preferredDate);
-      } else {
-        state.selectedDate = "";
-        state.selectedExportId = null;
-        state.selectedSheetId = null;
-        renderHeaderStats();
-        renderDayList();
-        renderDetail();
+      if (el.typeFilter) {
+        el.typeFilter.value = state.activityFilter;
       }
+
+      await applyActivityFilter();
     } catch (error) {
       state.items = [];
       state.recordsByDate = new Map();
       state.selectedDate = "";
-      state.selectedExportId = null;
+      state.selectedRecordKey = "";
       state.selectedSheetId = null;
       renderHeaderStats();
       renderCalendar();
@@ -141,17 +135,19 @@
   }
 
   function resolvePreferredDate() {
-    if (state.selectedDate && state.recordsByDate.has(state.selectedDate)) {
+    const filteredByDate = getFilteredRecordsByDate();
+
+    if (state.selectedDate && filteredByDate.has(state.selectedDate)) {
       return state.selectedDate;
     }
 
     const today = todayISO();
 
-    if (state.recordsByDate.has(today)) {
+    if (filteredByDate.has(today)) {
       return today;
     }
 
-    return state.items[0]?.movementDate || "";
+    return getFilteredItems()[0]?.movementDate || "";
   }
 
   async function selectDate(dateKey) {
@@ -160,37 +156,45 @@
     renderCalendar();
     renderDayList();
 
-    const records = state.selectedDate ? state.recordsByDate.get(state.selectedDate) || [] : [];
+    const records = state.selectedDate ? getRecordsForDate(state.selectedDate) : [];
 
     if (!records.length) {
-      state.selectedExportId = null;
+      state.selectedRecordKey = "";
       state.selectedSheetId = null;
       renderDetail();
       return;
     }
 
-    const preferred = records.find((item) => item.id === state.selectedExportId) || records[0];
-    await selectExport(preferred.id);
+    const preferred = records.find((item) => item.historyKey === state.selectedRecordKey) || records[0];
+    await selectRecord(preferred.historyKey);
   }
 
-  async function selectExport(exportId) {
-    if (!Number.isInteger(exportId) || exportId <= 0) {
-      state.selectedExportId = null;
+  async function selectRecord(recordKey) {
+    if (!recordKey) {
+      state.selectedRecordKey = "";
       state.selectedSheetId = null;
       renderDayList();
       renderDetail();
       return;
     }
 
-    state.selectedExportId = exportId;
+    state.selectedRecordKey = recordKey;
     renderDayList();
 
+    const record = findRecordByKey(recordKey);
+
+    if (!record) {
+      state.selectedSheetId = null;
+      renderDetail();
+      return;
+    }
+
     try {
-      let detail = state.exportCache.get(exportId);
+      let detail = state.recordCache.get(recordKey);
 
       if (!detail) {
-        detail = await historyApi.getExport({ exportId });
-        state.exportCache.set(exportId, detail);
+        detail = await loadRecordDetail(record);
+        state.recordCache.set(recordKey, detail);
       }
 
       const hasCurrentSheet = detail.sheets.some((sheet) => sheet.id === state.selectedSheetId);
@@ -198,31 +202,43 @@
       renderDetail();
     } catch (error) {
       state.selectedSheetId = null;
-      el.detailTitle.textContent = "No pude abrir esta tabla";
+      el.detailTitle.textContent = "No pude abrir este registro";
       el.detailCopy.textContent = error?.message || "Intenta otra vez en unos segundos.";
       el.detailMeta.innerHTML = "";
       el.sheetTabs.innerHTML = "";
       el.sheetPanel.hidden = true;
       el.sheetEmpty.hidden = false;
-      el.sheetEmpty.textContent = "No pude cargar el detalle de esta salida.";
+      el.sheetEmpty.textContent = "No pude cargar el detalle de esta actividad.";
     }
+  }
+
+  async function loadRecordDetail(record) {
+    if (typeof historyApi.getRecord === "function") {
+      return historyApi.getRecord({
+        entryType: record.entryType,
+        recordId: record.id,
+      });
+    }
+
+    return historyApi.getExport({ exportId: record.id });
   }
 
   function renderHeaderStats() {
     el.currentMonthLabel.textContent = formatMonthTitle(state.month);
-    el.totalExports.textContent = numberFmt(state.totalExports);
+    el.totalExports.textContent = numberFmt(getFilteredItems().length);
     el.selectedDateLabel.textContent = state.selectedDate ? formatShortDate(state.selectedDate) : "Sin fecha";
     el.monthTitle.textContent = formatMonthTitle(state.month);
   }
 
   function renderCalendar() {
     el.calendarGrid.innerHTML = "";
+    const filteredByDate = getFilteredRecordsByDate();
 
     buildCalendarCells(state.month).forEach((cell) => {
       const button = document.createElement("button");
-      const records = state.recordsByDate.get(cell.dateKey) || [];
-      const latestRecord = records[0] || null;
+      const records = filteredByDate.get(cell.dateKey) || [];
       const count = records.length;
+      const previewRecords = records.slice(0, 2);
 
       button.type = "button";
       button.className = [
@@ -240,8 +256,17 @@
         </div>
         <div class="history-day-cell__meta">
           <span class="history-day-cell__label">${cell.inMonth ? shortWeekday(cell.dateKey) : "Otro mes"}</span>
-          ${latestRecord ? `<span class="history-day-cell__label">${escapeHtml(latestRecord.destinationLabel || "Salida")}</span>` : ""}
         </div>
+        ${previewRecords.length ? `
+          <div class="history-day-cell__events">
+            ${previewRecords.map((record) => `
+              <span class="history-day-pill history-day-pill--${escapeHtml(resolveRecordTone(record))}">
+                ${escapeHtml(resolveCalendarPillLabel(record))}
+              </span>
+            `).join("")}
+            ${count > previewRecords.length ? `<span class="history-day-pill history-day-pill--more">+${count - previewRecords.length} mas</span>` : ""}
+          </div>
+        ` : ""}
       `;
 
       button.addEventListener("click", () => {
@@ -265,48 +290,52 @@
   }
 
   function renderDayList() {
-    const records = state.selectedDate ? state.recordsByDate.get(state.selectedDate) || [] : [];
+    const records = state.selectedDate ? getRecordsForDate(state.selectedDate) : [];
 
     if (!records.length) {
       el.dayTitle.textContent = state.selectedDate ? formatLongDate(state.selectedDate) : "Sin fecha";
       el.dayCopy.textContent = state.selectedDate
-        ? "No hay tablas guardadas para esta fecha."
-        : "Haz clic en una fecha para abrir sus tablas guardadas.";
+        ? `No hay ${resolveFilterCopy(true)} guardados para esta fecha.`
+        : `Haz clic en una fecha para abrir ${resolveFilterCopy(false)} guardados.`;
       el.dayList.innerHTML = "";
       return;
     }
 
     el.dayTitle.textContent = formatLongDate(state.selectedDate);
-    el.dayCopy.textContent = `${records.length} tabla${records.length === 1 ? "" : "s"} guardada${records.length === 1 ? "" : "s"} para esta fecha.`;
+    el.dayCopy.textContent = `${records.length} actividad${records.length === 1 ? "" : "es"} guardada${records.length === 1 ? "" : "s"} para esta fecha.`;
     el.dayList.innerHTML = records.map((record) => `
       <button
-        class="history-day-entry ${record.id === state.selectedExportId ? "is-active" : ""}"
+        class="history-day-entry ${record.historyKey === state.selectedRecordKey ? "is-active" : ""}"
         type="button"
-        data-history-export="${record.id}"
+        data-history-record="${escapeHtml(record.historyKey)}"
       >
         <div class="history-day-entry__top">
           <strong>${escapeHtml(record.title)}</strong>
-          <span>${escapeHtml(formatTime(record.createdAt))}</span>
+          <span class="history-day-entry__time">${escapeHtml(formatTime(record.createdAt))}</span>
+        </div>
+        <div class="history-day-entry__badges">
+          <span class="history-entry-pill history-entry-pill--${escapeHtml(resolveRecordTone(record))}">${escapeHtml(record.entryTypeLabel || "Actividad")}</span>
+          ${record.statusLabel ? `<span class="history-entry-pill history-entry-pill--${escapeHtml(resolveRecordTone(record))}">${escapeHtml(record.statusLabel)}</span>` : ""}
         </div>
         <div class="history-day-entry__meta">
           <span>${escapeHtml(record.userDisplayName)}</span>
-          <span>${numberFmt(record.sheetCount)} hoja${record.sheetCount === 1 ? "" : "s"} | ${numberFmt(record.lineCount)} fila${record.lineCount === 1 ? "" : "s"}</span>
+          <span>${escapeHtml(buildRecordMeta(record))}</span>
         </div>
       </button>
     `).join("");
   }
 
   function renderDetail() {
-    const detail = state.exportCache.get(state.selectedExportId);
+    const detail = state.recordCache.get(state.selectedRecordKey);
 
     if (!detail) {
-      el.detailTitle.textContent = "Selecciona una tabla del historial";
-      el.detailCopy.textContent = "Al hacer clic en una fecha se abrira aqui la salida completa.";
+      el.detailTitle.textContent = "Selecciona una actividad del historial";
+      el.detailCopy.textContent = "Al hacer clic en una fecha se abrira aqui la salida o pedido completo.";
       el.detailMeta.innerHTML = "";
       el.sheetTabs.innerHTML = "";
       el.sheetPanel.hidden = true;
       el.sheetEmpty.hidden = false;
-      el.sheetEmpty.textContent = "Aun no has abierto una tabla del historial.";
+      el.sheetEmpty.textContent = "Aun no has abierto una actividad del historial.";
       return;
     }
 
@@ -316,13 +345,17 @@
       el.sheetTabs.innerHTML = "";
       el.sheetPanel.hidden = true;
       el.sheetEmpty.hidden = false;
-      el.sheetEmpty.textContent = "Esta salida no tiene hojas guardadas.";
+      el.sheetEmpty.textContent = "Esta actividad no tiene hojas guardadas.";
       return;
     }
 
+    const tone = resolveRecordTone(detail);
+
     el.detailTitle.textContent = detail.title;
-    el.detailCopy.textContent = `${formatLongDate(detail.movementDate)} | guardada por ${detail.userDisplayName}`;
+    el.detailCopy.textContent = `${formatLongDate(detail.movementDate)} | registrado por ${detail.userDisplayName}`;
     el.detailMeta.innerHTML = [
+      `<span class="history-meta-chip history-meta-chip--${escapeHtml(tone)}">${escapeHtml(detail.entryTypeLabel || "Actividad")}</span>`,
+      detail.statusLabel ? `<span class="history-meta-chip history-meta-chip--${escapeHtml(tone)}">${escapeHtml(detail.statusLabel)}</span>` : "",
       detail.destinationLabel ? `<span class="history-meta-chip">${escapeHtml(detail.destinationLabel)}</span>` : "",
       detail.fileName ? `<span class="history-meta-chip">${escapeHtml(detail.fileName)}</span>` : "",
       `<span class="history-meta-chip">${numberFmt(detail.lineCount)} fila${detail.lineCount === 1 ? "" : "s"}</span>`,
@@ -338,11 +371,13 @@
       </button>
     `).join("");
 
+    el.sheetBand.className = `history-sheet-band history-sheet-band--${tone}`;
     el.sheetBand.textContent = sheet.title;
     const totalLooseUnits = sheet.lines.reduce((acc, line) => acc + lineLooseUnits(line), 0);
     el.sheetSummary.innerHTML = [
-      sheet.originLabel ? `<span>Origen ${escapeHtml(sheet.originLabel)}</span>` : "",
-      sheet.destinationLabel ? `<span>Destino ${escapeHtml(sheet.destinationLabel)}</span>` : "",
+      detail.entryType === "movement" && sheet.originLabel ? `<span>Origen ${escapeHtml(sheet.originLabel)}</span>` : "",
+      sheet.destinationLabel ? `<span>${detail.entryType === "order" ? "Local" : "Destino"} ${escapeHtml(sheet.destinationLabel)}</span>` : "",
+      detail.statusLabel ? `<span>Estado ${escapeHtml(detail.statusLabel)}</span>` : "",
       `<span>${numberFmt(sheet.lineCount)} fila${sheet.lineCount === 1 ? "" : "s"}</span>`,
       `<span>${numberFmt(sheet.totalPacks)} embalaje${sheet.totalPacks === 1 ? "" : "s"}</span>`,
       `<span>${numberFmt(totalLooseUnits)} unidad${totalLooseUnits === 1 ? "" : "es"} suelta${totalLooseUnits === 1 ? "" : "s"}</span>`,
@@ -365,7 +400,7 @@
   }
 
   function showPreview(dateKey, anchor) {
-    const records = state.recordsByDate.get(dateKey) || [];
+    const records = getRecordsForDate(dateKey);
     const record = records[0];
     const sheet = record?.sheets?.[0];
 
@@ -375,9 +410,13 @@
     }
 
     el.previewTitle.textContent = record.title;
-    el.previewMeta.textContent = records.length > 1
-      ? `${records.length} tablas en ${formatShortDate(dateKey)}`
-      : `${formatShortDate(dateKey)} | ${record.userDisplayName}`;
+    el.previewMeta.textContent = [
+      record.entryTypeLabel || "Actividad",
+      record.statusLabel || "",
+      formatShortDate(dateKey),
+      record.userDisplayName || "",
+    ].filter(Boolean).join(" | ");
+    el.previewBand.className = `history-preview-band history-preview-band--${resolveRecordTone(record)}`;
     el.previewBand.textContent = sheet.title;
     el.previewBody.innerHTML = (sheet.previewRows || []).map((line) => `
       <tr>
@@ -440,6 +479,94 @@
       acc.get(key).push(record);
       return acc;
     }, new Map());
+  }
+
+  function findRecordByKey(recordKey) {
+    return getFilteredItems().find((item) => item.historyKey === recordKey) || null;
+  }
+
+  async function applyActivityFilter() {
+    renderHeaderStats();
+    renderCalendar();
+    updateMonthNavigation();
+    updateCalendarNote();
+
+    const preferredDate = resolvePreferredDate();
+
+    if (preferredDate) {
+      await selectDate(preferredDate);
+      return;
+    }
+
+    state.selectedDate = "";
+    state.selectedRecordKey = "";
+    state.selectedSheetId = null;
+    renderHeaderStats();
+    renderDayList();
+    renderDetail();
+  }
+
+  function getFilteredItems() {
+    if (state.activityFilter === "movement") {
+      return state.items.filter((item) => item.entryType === "movement");
+    }
+
+    if (state.activityFilter === "order") {
+      return state.items.filter((item) => item.entryType === "order");
+    }
+
+    return state.items;
+  }
+
+  function getFilteredRecordsByDate() {
+    return groupRecordsByDate(getFilteredItems());
+  }
+
+  function getRecordsForDate(dateKey) {
+    return getFilteredRecordsByDate().get(dateKey) || [];
+  }
+
+  function updateCalendarNote() {
+    const total = getFilteredItems().length;
+
+    if (total) {
+      el.calendarNote.textContent = `Pasa el mouse sobre una fecha con ${resolveFilterCopy(true)} para ver su mini vista previa.`;
+      return;
+    }
+
+    el.calendarNote.textContent = `Todavia no hay ${resolveFilterCopy(true)} guardados en este mes.`;
+  }
+
+  function resolveFilterCopy(plural) {
+    if (state.activityFilter === "movement") {
+      return plural ? "salidas" : "salidas";
+    }
+
+    if (state.activityFilter === "order") {
+      return plural ? "pedidos" : "pedidos";
+    }
+
+    return plural ? "salidas ni pedidos" : "sus salidas y pedidos";
+  }
+
+  function resolveRecordTone(record) {
+    return String(record?.entryTone || (record?.entryType === "order" ? "order-pending" : "movement"));
+  }
+
+  function resolveCalendarPillLabel(record) {
+    if (record.entryType === "order") {
+      return `${record.statusLabel || "Pedido"} | ${record.destinationLabel || "Local"}`;
+    }
+
+    return `Salida | ${record.destinationLabel || "Movimiento"}`;
+  }
+
+  function buildRecordMeta(record) {
+    if (record.entryType === "order") {
+      return `${record.destinationLabel || "Local"} | ${numberFmt(record.lineCount)} linea${record.lineCount === 1 ? "" : "s"}`;
+    }
+
+    return `${numberFmt(record.sheetCount)} hoja${record.sheetCount === 1 ? "" : "s"} | ${numberFmt(record.lineCount)} fila${record.lineCount === 1 ? "" : "s"}`;
   }
 
   function buildCalendarCells(monthKey) {

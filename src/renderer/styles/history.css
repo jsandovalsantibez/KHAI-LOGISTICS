@@ -74,6 +74,28 @@
   flex-wrap: wrap;
 }
 
+.history-filter {
+  display: grid;
+  gap: 8px;
+  min-width: 180px;
+}
+
+.history-filter span {
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.history-filter select {
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  color: var(--text);
+}
+
 .history-nav-button {
   min-height: 42px;
   padding: 10px 14px;
@@ -104,7 +126,7 @@
   display: grid;
   align-content: start;
   gap: 8px;
-  min-height: 108px;
+  min-height: 132px;
   padding: 12px;
   border-radius: 22px;
   border: 1px solid var(--line);
@@ -161,7 +183,9 @@
 }
 
 .history-day-cell__count,
-.history-day-cell__label {
+.history-day-cell__label,
+.history-day-pill,
+.history-entry-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -179,6 +203,126 @@
   color: var(--muted);
   padding: 0;
   min-height: 0;
+}
+
+.history-day-cell__events {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.history-day-pill,
+.history-entry-pill,
+.history-meta-chip--movement,
+.history-meta-chip--order-pending,
+.history-meta-chip--order-reviewed,
+.history-meta-chip--order-completed,
+.history-preview-band--movement,
+.history-preview-band--order-pending,
+.history-preview-band--order-reviewed,
+.history-preview-band--order-completed,
+.history-sheet-band--movement,
+.history-sheet-band--order-pending,
+.history-sheet-band--order-reviewed,
+.history-sheet-band--order-completed {
+  border: 1px solid transparent;
+}
+
+.history-day-pill,
+.history-entry-pill {
+  justify-content: flex-start;
+  width: 100%;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-day-pill--more {
+  background: var(--surface-alt-strong);
+  color: var(--muted);
+  border-color: var(--line);
+}
+
+.history-day-pill--movement,
+.history-entry-pill--movement,
+.history-meta-chip--movement,
+.history-preview-band--movement,
+.history-sheet-band--movement {
+  background: rgba(89, 154, 255, 0.2);
+  color: #dcedff;
+  border-color: rgba(89, 154, 255, 0.34);
+}
+
+.history-day-pill--order-pending,
+.history-entry-pill--order-pending,
+.history-meta-chip--order-pending,
+.history-preview-band--order-pending,
+.history-sheet-band--order-pending {
+  background: rgba(224, 118, 52, 0.2);
+  color: #ffe4cf;
+  border-color: rgba(224, 118, 52, 0.34);
+}
+
+.history-day-pill--order-reviewed,
+.history-entry-pill--order-reviewed,
+.history-meta-chip--order-reviewed,
+.history-preview-band--order-reviewed,
+.history-sheet-band--order-reviewed {
+  background: rgba(220, 172, 61, 0.2);
+  color: #ffefc0;
+  border-color: rgba(220, 172, 61, 0.34);
+}
+
+.history-day-pill--order-completed,
+.history-entry-pill--order-completed,
+.history-meta-chip--order-completed,
+.history-preview-band--order-completed,
+.history-sheet-band--order-completed {
+  background: rgba(72, 171, 118, 0.2);
+  color: #daf8e5;
+  border-color: rgba(72, 171, 118, 0.34);
+}
+
+html[data-theme="light"] .history-day-pill--movement,
+html[data-theme="light"] .history-entry-pill--movement,
+html[data-theme="light"] .history-meta-chip--movement,
+html[data-theme="light"] .history-preview-band--movement,
+html[data-theme="light"] .history-sheet-band--movement {
+  background: rgba(74, 126, 214, 0.16);
+  color: #123d73;
+  border-color: rgba(74, 126, 214, 0.26);
+}
+
+html[data-theme="light"] .history-day-pill--order-pending,
+html[data-theme="light"] .history-entry-pill--order-pending,
+html[data-theme="light"] .history-meta-chip--order-pending,
+html[data-theme="light"] .history-preview-band--order-pending,
+html[data-theme="light"] .history-sheet-band--order-pending {
+  background: rgba(211, 112, 48, 0.14);
+  color: #7a3111;
+  border-color: rgba(211, 112, 48, 0.24);
+}
+
+html[data-theme="light"] .history-day-pill--order-reviewed,
+html[data-theme="light"] .history-entry-pill--order-reviewed,
+html[data-theme="light"] .history-meta-chip--order-reviewed,
+html[data-theme="light"] .history-preview-band--order-reviewed,
+html[data-theme="light"] .history-sheet-band--order-reviewed {
+  background: rgba(196, 152, 37, 0.16);
+  color: #6f5310;
+  border-color: rgba(196, 152, 37, 0.24);
+}
+
+html[data-theme="light"] .history-day-pill--order-completed,
+html[data-theme="light"] .history-entry-pill--order-completed,
+html[data-theme="light"] .history-meta-chip--order-completed,
+html[data-theme="light"] .history-preview-band--order-completed,
+html[data-theme="light"] .history-sheet-band--order-completed {
+  background: rgba(60, 150, 102, 0.14);
+  color: #175338;
+  border-color: rgba(60, 150, 102, 0.24);
 }
 
 .history-calendar-note {
@@ -304,6 +448,19 @@
   color: var(--muted);
   font-size: 0.86rem;
   line-height: 1.5;
+}
+
+.history-day-entry__badges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.history-day-entry__time {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
 }
 
 .history-detail-card {
@@ -490,6 +647,7 @@
   }
 
   .history-calendar-actions .button,
+  .history-filter,
   .history-sheet-tab {
     width: 100%;
   }
@@ -500,7 +658,7 @@
   }
 
   .history-day-cell {
-    min-height: 92px;
+    min-height: 112px;
     padding: 10px;
   }
 }

@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="./styles/base.css">
   <link rel="stylesheet" href="./styles/dashboard.css">
 </head>
-<body data-view="dashboard" data-requires-auth="true">
+<body data-view="dashboard" data-requires-auth="true" data-required-module="dashboard">
   <div class="site-bg"></div>
   <div class="site-noise"></div>
 
@@ -24,6 +24,7 @@
       </div>
 
       <div class="site-actions">
+        <div class="notification-shell" id="siteNotifications" hidden></div>
         <button class="theme-toggle" type="button" data-theme-toggle>
           <span class="theme-toggle__dot"></span>
           <span data-theme-toggle-label>Claro</span>

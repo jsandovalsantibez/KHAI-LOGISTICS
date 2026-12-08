@@ -21,6 +21,7 @@
       </a>
 
       <div class="site-actions">
+        <div class="notification-shell" id="siteNotifications" hidden></div>
         <button class="theme-toggle" type="button" data-theme-toggle>
           <span class="theme-toggle__dot"></span>
           <span data-theme-toggle-label>Claro</span>
@@ -48,7 +49,7 @@
     </section>
 
     <section class="modules-grid">
-      <a class="module-card module-card--primary" href="./dashboard.html">
+      <a class="module-card module-card--primary" href="./dashboard.html" data-module-card="dashboard" hidden>
         <span class="module-card__icon" aria-hidden="true">
           <span></span>
           <span></span>
@@ -59,7 +60,7 @@
         <p>Inventario, salidas, tabla de movimiento y exportacion XLSX multihoja.</p>
       </a>
 
-      <a class="module-card" href="./history.html">
+      <a class="module-card" href="./history.html" data-module-card="history" hidden>
         <span class="module-card__icon" aria-hidden="true">
           <span></span>
           <span></span>
@@ -70,7 +71,18 @@
         <p>Calendario interactivo, vista previa y revision completa de tablas exportadas.</p>
       </a>
 
-      <a class="module-card" href="./admin.html" id="adminModuleCard" hidden>
+      <a class="module-card" href="./orders.html" data-module-card="orders" hidden>
+        <span class="module-card__icon" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span class="module-card__eyebrow">Modulo</span>
+        <strong>Pedidos</strong>
+        <p>Stock por local, alertas configurables, armado de pedidos y bandeja de recepcion.</p>
+      </a>
+
+      <a class="module-card" href="./admin.html" id="adminModuleCard" data-module-card="admin" hidden>
         <span class="module-card__icon module-card__icon--admin" aria-hidden="true">
           <span></span>
           <span></span>

@@ -7,17 +7,29 @@ const {
   bootstrapDatabase,
   clearDashboardState,
   createUser,
+  createOrderRequest,
+  getAppCatalog,
   getAppInfo,
   getCurrentSession,
   getDashboardState,
+  getInventoryOverview,
   getMovementHistoryExport,
+  getHistoryRecord,
+  getOrderRequest,
   listUsers,
   listMovementHistoryMonth,
+  listNotifications,
+  listOrders,
   login,
   logout,
+  markAllNotificationsRead,
+  markNotificationRead,
   resetUserPassword,
+  saveInventoryUpload,
   saveMovementExport,
   saveDashboardState,
+  updateInventoryThreshold,
+  updateOrderStatus,
   updateUser,
 } = require("./database");
 
@@ -112,6 +124,7 @@ function createMainWindow() {
 
 function registerIpcHandlers() {
   ipcMain.handle("app:get-info", () => getAppInfo());
+  ipcMain.handle("app:get-catalog", () => getAppCatalog());
   ipcMain.handle("window:set-mode", (_, mode) => applyWindowMode(mode));
   ipcMain.handle("auth:get-session", () => getCurrentSession());
   ipcMain.handle("auth:login", (_, credentials) => login(credentials));
@@ -126,6 +139,17 @@ function registerIpcHandlers() {
   ipcMain.handle("history:save-export", (_, payload) => saveMovementExport(payload));
   ipcMain.handle("history:list-month", (_, payload) => listMovementHistoryMonth(payload));
   ipcMain.handle("history:get-export", (_, payload) => getMovementHistoryExport(payload));
+  ipcMain.handle("history:get-record", (_, payload) => getHistoryRecord(payload));
+  ipcMain.handle("orders:get-inventory", (_, payload) => getInventoryOverview(payload));
+  ipcMain.handle("orders:save-inventory", (_, payload) => saveInventoryUpload(payload));
+  ipcMain.handle("orders:update-threshold", (_, payload) => updateInventoryThreshold(payload));
+  ipcMain.handle("orders:create-order", (_, payload) => createOrderRequest(payload));
+  ipcMain.handle("orders:list", (_, payload) => listOrders(payload));
+  ipcMain.handle("orders:get", (_, payload) => getOrderRequest(payload));
+  ipcMain.handle("orders:update-status", (_, payload) => updateOrderStatus(payload));
+  ipcMain.handle("notifications:list", () => listNotifications());
+  ipcMain.handle("notifications:read", (_, payload) => markNotificationRead(payload));
+  ipcMain.handle("notifications:read-all", () => markAllNotificationsRead());
   ipcMain.handle("files:save-workbook", async (_, payload) => {
     const suggestedName = String(payload?.suggestedName || "movimiento.xlsx").trim() || "movimiento.xlsx";
     const buffer = Buffer.isBuffer(payload?.buffer) ? payload.buffer : Buffer.from(payload?.buffer || []);

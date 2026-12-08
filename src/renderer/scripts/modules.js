@@ -11,11 +11,17 @@
 
   const nameElement = document.getElementById("modulesSessionName");
   const roleElement = document.getElementById("modulesSessionRole");
-  const adminCard = document.getElementById("adminModuleCard");
+  const moduleCards = Array.from(document.querySelectorAll("[data-module-card]"));
+  const allowedModules = new Set(
+    session.isSuperuser
+      ? ["dashboard", "history", "orders", "admin"]
+      : Array.isArray(session.moduleAccess)
+        ? session.moduleAccess
+        : [],
+  );
 
   if (nameElement) {
-    const displayName = [session.firstName, session.lastName].filter(Boolean).join(" ") || session.username;
-    nameElement.textContent = displayName;
+    nameElement.textContent = session.displayName || [session.firstName, session.lastName].filter(Boolean).join(" ") || session.username;
   }
 
   if (roleElement) {
@@ -26,7 +32,11 @@
         : "Perfil operativo";
   }
 
-  if (adminCard && (session.isStaff || session.isSuperuser)) {
-    adminCard.hidden = false;
-  }
+  moduleCards.forEach((card) => {
+    const moduleKey = String(card.dataset.moduleCard || "").trim();
+    const isAllowed = Boolean(moduleKey) && allowedModules.has(moduleKey);
+    card.hidden = !isAllowed;
+    card.setAttribute("aria-hidden", isAllowed ? "false" : "true");
+    card.style.display = isAllowed ? "" : "none";
+  });
 })();

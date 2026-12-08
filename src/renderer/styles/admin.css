@@ -66,6 +66,28 @@
   gap: 14px;
 }
 
+.admin-group {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-group__label {
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.78rem;
+}
+
+.admin-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.admin-check-grid .admin-check {
+  min-height: 54px;
+}
+
 .admin-field {
   display: grid;
   gap: 10px;
@@ -128,7 +150,7 @@
 
 .admin-table {
   width: 100%;
-  min-width: 760px;
+  min-width: 980px;
   border-collapse: collapse;
 }
 
@@ -160,6 +182,24 @@
 .admin-empty {
   color: var(--muted);
   text-align: center;
+}
+
+.admin-pill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-alt-strong);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 0.78rem;
 }
 
 .admin-badge {

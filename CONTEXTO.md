@@ -1,0 +1,60 @@
+# Khai Logistic: contexto y diagnóstico
+
+Última actualización: 2026-12-08
+
+## Qué es
+- App de escritorio Electron + SQLite (better-sqlite3), v2.0.0, para Mayorista Ragnar.
+- La usará la pareja de Koke: carga los Excel de inventario/ventas por local, gestiona stock y envía pedidos.
+- Módulos: Logística (salidas y exportación XLSX), Historial, Pedidos (stock por local, alertas, pedidos, bandeja) y Admin (usuarios, permisos por módulo y local).
+- Locales: bodegas KM90-1, KM90-2 y Almarza; locales Santa María, Temuco y Talca.
+- Base en uso: `%APPDATA%\khai-logistic\khai-logistic.sqlite3`. Base semilla: `resources/seed/ragnar.sqlite3`, con un superusuario.
+- Remoto: github.com/jsandovalsantibez/KHAI-LOGISTICS. Hay un solo commit y mucho trabajo sin commitear, incluido todo el módulo Pedidos.
+
+## Forma de trabajo acordada
+- Diagnosticar, no desarrollar: la app se considera terminada.
+- No editar código ni config, ni hacer push, merge o PR, sin confirmación de Koke.
+- Responder en español y breve. Leer este archivo al retomar, en vez de todo el chat.
+
+## Diagnóstico del código (2026-12-08)
+`npm run check` pasa sin errores de sintaxis.
+
+**Bugs**
+1. **Horas corridas +3 h.** `nowSql()` guarda en UTC y las pantallas lo muestran como hora local (pedidos, notificaciones, último login).
+2. **Pedidos en el día o mes equivocado del Historial.** Se agrupan por fecha UTC, así que un pedido hecho después de las 21:00 cae al día siguiente.
+3. **El borrador de pedido no se limpia al cambiar de local.** `orders.js` `handleLocationChange` lo deja, y se puede enviar al local equivocado.
+4. **Typo en `electron-builder.local.yml`:** dice `clsappId` en vez de `appId`.
+
+**Riesgos y dudas de diseño**
+5. El lector de números de `orders.js` es más simple que el de `dashboard-app.js`. Con el formato actual ("1.234,00") funciona.
+6. El Historial muestra todas las salidas sin filtrar por los locales del usuario. Los pedidos sí se filtran.
+7. Solo los superusuarios cambian el estado de un pedido y reciben el aviso de pedido nuevo. Los admin normales no.
+8. El login usa PBKDF2 con 1,2 millones de iteraciones en el hilo principal, así que congela la app aproximadamente 1 segundo.
+9. Si falla el guardado en el historial después de guardar el Excel, el aviso dice "No pude generar el Excel" aunque el archivo sí se guardó.
+
+## Excel reales de inventario (revisados 2026-12-08)
+Archivos: `REPORTE DE INVENTARIO 07.12.2026.xlsx` (K90) y `REPORTEDEINV.ALMARZA08.12.xlsx`.
+Columnas: Código, Producto, P. Costo, P. Venta, P. Mayoreo, Existencia ("1.234,00"), Inv. Mínimo, Inv. Máximo, Departamento.
+
+- Ambos cargan: K90 con 2.523 filas y Almarza con 3.344. El stock se lee bien.
+- **Costo y venta NO se leen:** los encabezados "P. Costo" y "P. Venta" no están en `HEADERS`. Afecta a orders.js y dashboard-app.js.
+- **Inv. Mínimo e Inv. Máximo se ignoran.** Almarza los trae en 3.160 productos. Podrían usarse como umbrales de alerta en lugar del cálculo por embalaje (60 % y 150 %).
+- **Embalaje:** se saca del nombre ("/24/"). En Almarza, 490 productos no lo traen y solo se pueden pedir por unidades.
+- **Códigos distintos entre locales:** K90 usa códigos LR y Almarza usa códigos de barra o nombres recortados. Solo 128 códigos coinciden.
+- **Códigos repetidos:** se pierden 2 filas en K90 y 1 en Almarza, porque se queda la última.
+- En la base actual, Almarza tenía cargado el archivo de K90. Hay que recargar el archivo real de Almarza.
+
+## Pendiente de decisión de Koke
+- ¿Corregir costo/venta y usar Inv. Mínimo/Máximo como umbrales?
+- ¿Corregir los bugs 1, 3 y 4?
+- ¿Commitear el trabajo pendiente?
+
+## Plan en línea (2026-12-08)
+Ver `PLAN-EN-LINEA.md`: lectura de eleventa por Firebird, backend en casa, PWA en Vercel, push y voz.
+
+## GitHub vs carpeta local (revisado 2026-12-08)
+- GitHub (`origin/main`) tiene un solo commit, `61d8664`, del 31-03-2026. Es la base, sin el módulo Pedidos.
+- La carpeta local está en ese mismo commit más trabajo sin commitear hasta el 01-04-2026: Pedidos, `catalog.js`, unas 2.600 líneas en database, historial, admin y shell.
+- **La versión correcta y más nueva es la carpeta local.** GitHub está atrasado.
+- La rama local `backup/pre-push-cleanup` (`78c59ab`) es el mismo commit base, pero con node_modules incluido. No tiene nada nuevo.
+- `../ragnar` es la versión anterior en Django y no forma parte de esta app.
+- Para que GitHub quede al día hay que commitear y hacer push del trabajo local. Requiere confirmación de Koke.

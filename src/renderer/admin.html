@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="./styles/base.css">
   <link rel="stylesheet" href="./styles/admin.css">
 </head>
-<body data-view="admin" data-requires-auth="true" data-requires-admin="true">
+<body data-view="admin" data-requires-auth="true" data-requires-admin="true" data-required-module="admin">
   <div class="site-bg"></div>
   <div class="site-noise"></div>
 
@@ -24,6 +24,7 @@
       </div>
 
       <div class="site-actions">
+        <div class="notification-shell" id="siteNotifications" hidden></div>
         <button class="theme-toggle" type="button" data-theme-toggle>
           <span class="theme-toggle__dot"></span>
           <span data-theme-toggle-label>Claro</span>
@@ -75,6 +76,14 @@
             <span>Contrasena</span>
             <input type="password" id="createPassword" placeholder="Minimo 6 caracteres" required>
           </label>
+          <div class="admin-group">
+            <span class="admin-group__label">Modulos habilitados</span>
+            <div class="admin-check-grid" id="createModuleAccess"></div>
+          </div>
+          <div class="admin-group">
+            <span class="admin-group__label">Locales asignados</span>
+            <div class="admin-check-grid" id="createLocationAccess"></div>
+          </div>
           <label class="admin-check">
             <input type="checkbox" id="createIsActive" checked>
             <span>Usuario activo</span>
@@ -106,12 +115,14 @@
                 <th>Usuario</th>
                 <th>Nombre</th>
                 <th>Rol</th>
+                <th>Modulos</th>
+                <th>Locales</th>
                 <th>Estado</th>
                 <th>Ultimo acceso</th>
               </tr>
             </thead>
             <tbody id="usersTableBody">
-              <tr><td colspan="5" class="admin-empty">Cargando usuarios...</td></tr>
+              <tr><td colspan="7" class="admin-empty">Cargando usuarios...</td></tr>
             </tbody>
           </table>
         </div>
@@ -137,6 +148,14 @@
             <span>Email</span>
             <input type="email" id="editEmail" disabled>
           </label>
+          <div class="admin-group">
+            <span class="admin-group__label">Modulos habilitados</span>
+            <div class="admin-check-grid" id="editModuleAccess"></div>
+          </div>
+          <div class="admin-group">
+            <span class="admin-group__label">Locales asignados</span>
+            <div class="admin-check-grid" id="editLocationAccess"></div>
+          </div>
           <label class="admin-check">
             <input type="checkbox" id="editIsActive" disabled>
             <span>Usuario activo</span>

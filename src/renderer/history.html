@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="./styles/base.css">
   <link rel="stylesheet" href="./styles/history.css">
 </head>
-<body data-view="history" data-requires-auth="true">
+<body data-view="history" data-requires-auth="true" data-required-module="history">
   <div class="site-bg"></div>
   <div class="site-noise"></div>
 
@@ -24,6 +24,7 @@
       </div>
 
       <div class="site-actions">
+        <div class="notification-shell" id="siteNotifications" hidden></div>
         <button class="theme-toggle" type="button" data-theme-toggle>
           <span class="theme-toggle__dot"></span>
           <span data-theme-toggle-label>Claro</span>
@@ -49,7 +50,7 @@
           <strong id="historyCurrentMonthLabel">-</strong>
         </div>
         <div class="history-stat">
-          <span>Descargas totales</span>
+          <span>Actividades totales</span>
           <strong id="historyTotalExports">0</strong>
         </div>
         <div class="history-stat">
@@ -68,6 +69,14 @@
           </div>
 
           <div class="history-calendar-actions">
+            <label class="history-filter">
+              <span>Mostrar</span>
+              <select id="historyTypeFilter">
+                <option value="all">Todo</option>
+                <option value="movement">Salidas</option>
+                <option value="order">Pedidos</option>
+              </select>
+            </label>
             <button class="button button--ghost history-nav-button" type="button" id="historyPrevMonth">Mes anterior</button>
             <button class="button button--ghost history-nav-button" type="button" id="historyNextMonth">Mes siguiente</button>
           </div>
@@ -112,7 +121,7 @@
           <div>
             <div class="eyebrow">Fecha seleccionada</div>
             <h2 class="section-title" id="historyDayTitle">Sin fecha</h2>
-            <p class="copy" id="historyDayCopy">Haz clic en una fecha para abrir sus tablas guardadas.</p>
+            <p class="copy" id="historyDayCopy">Haz clic en una fecha para abrir sus salidas y pedidos guardados.</p>
           </div>
         </div>
 
@@ -123,9 +132,9 @@
     <section class="surface history-detail-card">
       <div class="history-detail-top">
         <div>
-          <div class="eyebrow">Tabla guardada</div>
-          <h2 class="section-title" id="historyDetailTitle">Selecciona una tabla del historial</h2>
-          <p class="copy" id="historyDetailCopy">Al hacer clic en una fecha se abrira aqui la salida completa.</p>
+        <div class="eyebrow">Actividad guardada</div>
+        <h2 class="section-title" id="historyDetailTitle">Selecciona una actividad del historial</h2>
+        <p class="copy" id="historyDetailCopy">Al hacer clic en una fecha se abrira aqui la salida o pedido completo.</p>
         </div>
 
         <div class="history-detail-meta" id="historyDetailMeta"></div>
@@ -134,7 +143,7 @@
       <div class="history-sheet-tabs" id="historySheetTabs"></div>
 
       <div class="history-sheet-empty" id="historySheetEmpty">
-        Aun no has abierto una tabla del historial.
+        Aun no has abierto una actividad del historial.
       </div>
 
       <div class="history-sheet-panel" id="historySheetPanel" hidden>

@@ -5,13 +5,54 @@ const path = require("path");
 const { app } = require("electron");
 const Database = require("better-sqlite3");
 
+const {
+  LOCATION_DEFINITIONS,
+  MODULE_DEFINITIONS,
+  cloneLocations,
+  cloneModules,
+} = require("./catalog");
+
 const DASHBOARD_STATE_KEY = "dashboard-state";
 const DJANGO_PBKDF2_PREFIX = "pbkdf2_sha256";
 const DJANGO_DEFAULT_ITERATIONS = 1200000;
 const SALT_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const DEFAULT_STANDARD_MODULE_KEYS = ["dashboard", "history", "orders"];
+const DEFAULT_STAFF_MODULE_KEYS = ["dashboard", "history", "orders", "admin"];
+const DEFAULT_LOW_STOCK_FALLBACK = 10;
+const DEFAULT_MEDIUM_STOCK_FALLBACK = 30;
+const NOTIFICATION_LIMIT = 40;
+const ORDER_STATUS_LABELS = {
+  pending: "Pendiente",
+  reviewed: "En revision",
+  completed: "Completado",
+};
+const STOCK_STATUS_LABELS = {
+  low: "Stock bajo",
+  medium: "Stock medio",
+  high: "Stock alto",
+};
 
 let db;
 let currentSession = null;
+
+function normalizeLocationToken(value) {
+  return String(value || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function normalizeModuleToken(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+const LOCATION_LOOKUP = new Map(
+  LOCATION_DEFINITIONS.map((location) => [normalizeLocationToken(location.value), location]),
+);
+const MODULE_LOOKUP = new Map(
+  MODULE_DEFINITIONS.map((moduleDefinition) => [normalizeModuleToken(moduleDefinition.key), moduleDefinition]),
+);
 
 function bootstrapDatabase() {
   if (db) {
@@ -87,6 +128,102 @@ function ensureAppSchema() {
       FOREIGN KEY (user_id) REFERENCES auth_user (id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS user_module_access (
+      user_id INTEGER NOT NULL,
+      module_key TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, module_key),
+      FOREIGN KEY (user_id) REFERENCES auth_user (id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS user_location_access (
+      user_id INTEGER NOT NULL,
+      location_value TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, location_value),
+      FOREIGN KEY (user_id) REFERENCES auth_user (id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS app_notification (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      type_key TEXT NOT NULL,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      entity_type TEXT,
+      entity_id INTEGER,
+      payload_json TEXT,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES auth_user (id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS inventory_upload (
+      location_value TEXT PRIMARY KEY,
+      file_name TEXT,
+      uploaded_by_user_id INTEGER NOT NULL,
+      uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      total_items INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (uploaded_by_user_id) REFERENCES auth_user (id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS location_inventory (
+      location_value TEXT NOT NULL,
+      code TEXT NOT NULL,
+      product TEXT NOT NULL,
+      pcs INTEGER NOT NULL DEFAULT 0,
+      stock REAL NOT NULL DEFAULT 0,
+      cost REAL,
+      sale REAL,
+      source_name TEXT,
+      search_text TEXT NOT NULL DEFAULT '',
+      uploaded_by_user_id INTEGER NOT NULL,
+      uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (location_value, code),
+      FOREIGN KEY (uploaded_by_user_id) REFERENCES auth_user (id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS location_inventory_threshold (
+      location_value TEXT NOT NULL,
+      code TEXT NOT NULL,
+      low_stock_units REAL NOT NULL,
+      medium_stock_units REAL NOT NULL,
+      updated_by_user_id INTEGER NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (location_value, code),
+      FOREIGN KEY (updated_by_user_id) REFERENCES auth_user (id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS order_request (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      location_value TEXT NOT NULL,
+      created_by_user_id INTEGER NOT NULL,
+      created_by_name TEXT NOT NULL,
+      note TEXT,
+      status_key TEXT NOT NULL DEFAULT 'pending',
+      line_count INTEGER NOT NULL DEFAULT 0,
+      total_requested_units REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (created_by_user_id) REFERENCES auth_user (id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS order_request_line (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL,
+      position INTEGER NOT NULL,
+      code TEXT NOT NULL,
+      product TEXT NOT NULL,
+      pcs INTEGER NOT NULL DEFAULT 0,
+      current_stock REAL NOT NULL DEFAULT 0,
+      requested_packs INTEGER NOT NULL DEFAULT 0,
+      requested_units REAL NOT NULL DEFAULT 0,
+      total_requested_units REAL NOT NULL DEFAULT 0,
+      threshold_status TEXT NOT NULL DEFAULT 'medium',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (order_id) REFERENCES order_request (id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS movement_export (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
@@ -141,6 +278,21 @@ function ensureAppSchema() {
       FOREIGN KEY (sheet_id) REFERENCES movement_export_sheet (id) ON DELETE CASCADE
     );
 
+    CREATE INDEX IF NOT EXISTS app_notification_user_idx
+      ON app_notification (user_id, is_read, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS location_inventory_location_idx
+      ON location_inventory (location_value, product COLLATE NOCASE ASC);
+
+    CREATE INDEX IF NOT EXISTS order_request_location_idx
+      ON order_request (location_value, status_key, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS order_request_creator_idx
+      ON order_request (created_by_user_id, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS order_request_line_order_idx
+      ON order_request_line (order_id, position ASC);
+
     CREATE INDEX IF NOT EXISTS movement_export_movement_date_idx
       ON movement_export (movement_date DESC, created_at DESC);
 
@@ -168,6 +320,89 @@ function normalizeMonthKey(value) {
   return /^\d{4}-\d{2}$/.test(month) ? month : currentMonthKey();
 }
 
+function uniqueValues(values) {
+  return Array.from(new Set(values.filter(Boolean)));
+}
+
+function getLocationDefinition(value) {
+  return LOCATION_LOOKUP.get(normalizeLocationToken(value)) || null;
+}
+
+function getModuleDefinition(value) {
+  return MODULE_LOOKUP.get(normalizeModuleToken(value)) || null;
+}
+
+function normalizeLocationValue(value) {
+  return getLocationDefinition(value)?.value || null;
+}
+
+function normalizeModuleKey(value) {
+  return getModuleDefinition(value)?.key || null;
+}
+
+function getAllLocationValues() {
+  return LOCATION_DEFINITIONS.map((location) => location.value);
+}
+
+function getAllModuleKeys() {
+  return MODULE_DEFINITIONS.map((moduleDefinition) => moduleDefinition.key);
+}
+
+function normalizeLocationValues(values) {
+  const source = Array.isArray(values) ? values : [];
+  return uniqueValues(source.map((value) => normalizeLocationValue(value)).filter(Boolean));
+}
+
+function normalizeModuleKeys(values) {
+  const source = Array.isArray(values) ? values : [];
+  return uniqueValues(source.map((value) => normalizeModuleKey(value)).filter(Boolean));
+}
+
+function buildDisplayName(firstName, lastName, username) {
+  const fullName = [String(firstName || "").trim(), String(lastName || "").trim()].filter(Boolean).join(" ");
+  return fullName || String(username || "").trim() || "Sistema";
+}
+
+function parseFlexibleNumber(value) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  const raw = String(value ?? "").trim();
+
+  if (!raw || raw === "-") {
+    return null;
+  }
+
+  let normalized = raw.replace(/\s+/g, "");
+
+  if (normalized.includes(",") && normalized.includes(".")) {
+    normalized = normalized.lastIndexOf(",") > normalized.lastIndexOf(".")
+      ? normalized.replace(/\./g, "").replace(",", ".")
+      : normalized.replace(/,/g, "");
+  } else if (normalized.includes(",")) {
+    const parts = normalized.split(",");
+    normalized = parts.length === 2 && parts[1].length <= 2
+      ? `${parts[0].replace(/\./g, "")}.${parts[1]}`
+      : normalized.replace(/,/g, "");
+  } else if ((normalized.match(/\./g) || []).length > 1) {
+    normalized = normalized.replace(/\./g, "");
+  }
+
+  const parsed = Number(normalized.replace(/[^\d.-]/g, ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function toSafeNumber(value) {
+  const numeric = parseFlexibleNumber(value);
+  return Number.isFinite(numeric) ? numeric : 0;
+}
+
+function toOptionalNumber(value) {
+  const numeric = parseFlexibleNumber(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
 function toSafeInteger(value) {
   const numeric = Number(value);
 
@@ -178,101 +413,175 @@ function toSafeInteger(value) {
   return Math.max(0, Math.round(numeric));
 }
 
-function buildHistoryUserLabel(row) {
-  const firstName = String(row?.first_name || "").trim();
-  const lastName = String(row?.last_name || "").trim();
-  const fullName = `${firstName} ${lastName}`.trim();
-
-  return fullName || String(row?.username || "").trim() || "Sistema";
+function normalizeSearchText(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, " ")
+    .trim()
+    .toLowerCase();
 }
 
-function mapHistoryLine(row) {
+function cleanProductCode(value) {
+  return String(value ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/\.0+$/, "")
+    .replace(/\s+/g, "")
+    .replace(/^LR/, "");
+}
+
+function buildInventorySearchText(item) {
+  return normalizeSearchText(
+    `${item.locationLabel} ${item.code} ${item.product} ${item.pcs} ${item.stock} ${item.cost ?? ""} ${item.sale ?? ""}`,
+  );
+}
+
+function buildInClause(values) {
+  const items = uniqueValues(values);
   return {
-    id: Number(row.id || 0),
-    position: Number(row.position || 0),
-    code: String(row.code || ""),
-    product: String(row.product || ""),
-    packs: Number(row.packs || 0),
-    pcs: Number(row.pcs || 0),
-    total: Number(row.total || 0),
-    originValue: row.origin_value || null,
-    originLabel: row.origin_label || null,
+    clause: items.map(() => "?").join(", "),
+    params: items,
   };
 }
 
-function mapHistorySheet(row, options = {}) {
+function resolveStockThresholds(pcs, customLow, customMedium) {
+  const packagingUnits = Math.max(0, toSafeInteger(pcs));
+  const low = customLow != null
+    ? Math.max(0, toSafeNumber(customLow))
+    : packagingUnits > 0
+      ? Math.max(1, Math.ceil(packagingUnits * 0.6))
+      : DEFAULT_LOW_STOCK_FALLBACK;
+  const medium = customMedium != null
+    ? Math.max(low + 1, toSafeNumber(customMedium))
+    : packagingUnits > 0
+      ? Math.max(low + 1, Math.ceil(packagingUnits * 1.5))
+      : Math.max(low + 1, DEFAULT_MEDIUM_STOCK_FALLBACK);
+
+  return { low, medium };
+}
+
+function resolveStockStatusKey(stockValue, thresholds) {
+  const stock = toSafeNumber(stockValue);
+
+  if (stock <= thresholds.low) {
+    return "low";
+  }
+
+  if (stock <= thresholds.medium) {
+    return "medium";
+  }
+
+  return "high";
+}
+
+function readUserModuleAccess(userId) {
+  return normalizeModuleKeys(
+    db.prepare("SELECT module_key FROM user_module_access WHERE user_id = ? ORDER BY module_key ASC")
+      .all(userId)
+      .map((row) => row.module_key),
+  );
+}
+
+function readUserLocationAccess(userId) {
+  return normalizeLocationValues(
+    db.prepare("SELECT location_value FROM user_location_access WHERE user_id = ? ORDER BY location_value ASC")
+      .all(userId)
+      .map((row) => row.location_value),
+  );
+}
+
+function resolveUserAccess(row) {
+  if (!row) {
+    return { moduleAccess: [], locationAccess: [] };
+  }
+
+  if (Boolean(row.is_superuser)) {
+    return {
+      moduleAccess: getAllModuleKeys(),
+      locationAccess: getAllLocationValues(),
+    };
+  }
+
+  let moduleAccess = readUserModuleAccess(row.id);
+  let locationAccess = readUserLocationAccess(row.id);
+
+  if (!moduleAccess.length) {
+    moduleAccess = Boolean(row.is_staff) ? DEFAULT_STAFF_MODULE_KEYS : DEFAULT_STANDARD_MODULE_KEYS;
+  }
+
+  if (Boolean(row.is_staff) && !moduleAccess.includes("admin")) {
+    moduleAccess.push("admin");
+  }
+
+  if (!Boolean(row.is_staff)) {
+    moduleAccess = moduleAccess.filter((moduleKey) => moduleKey !== "admin");
+  }
+
+  if (!locationAccess.length) {
+    locationAccess = getAllLocationValues();
+  }
+
   return {
-    id: Number(row.id || 0),
-    position: Number(row.position || 0),
-    sheetName: String(row.sheet_name || "Movimiento"),
-    title: String(row.title || ""),
-    originValue: row.origin_value || null,
-    originLabel: row.origin_label || null,
-    destinationValue: row.destination_value || null,
-    destinationLabel: row.destination_label || null,
-    lineCount: Number(row.line_count || 0),
-    totalPacks: Number(row.total_packs || 0),
-    totalUnits: Number(row.total_units || 0),
-    previewRows: Array.isArray(options.previewRows) ? options.previewRows : [],
-    lines: Array.isArray(options.lines) ? options.lines : [],
+    moduleAccess: uniqueValues(moduleAccess),
+    locationAccess: uniqueValues(locationAccess),
   };
 }
 
-function mapHistoryExport(row, sheets = []) {
-  return {
-    id: Number(row.id || 0),
-    movementDate: String(row.movement_date || ""),
-    title: String(row.title || ""),
-    destinationValue: row.destination_value || null,
-    destinationLabel: row.destination_label || null,
-    originValue: row.origin_value || null,
-    originLabel: row.origin_label || null,
-    secondaryOriginValue: row.secondary_origin_value || null,
-    secondaryOriginLabel: row.secondary_origin_label || null,
-    isMixed: Boolean(row.is_mixed),
-    sheetCount: Number(row.sheet_count || 0),
-    lineCount: Number(row.line_count || 0),
-    totalPacks: Number(row.total_packs || 0),
-    totalUnits: Number(row.total_units || 0),
-    fileName: row.file_name || null,
-    filePath: row.file_path || null,
-    createdAt: row.created_at || null,
-    userId: Number(row.user_id || 0),
-    username: row.username || null,
-    userDisplayName: buildHistoryUserLabel(row),
-    sheets,
-  };
+function fetchUserRow(userId) {
+  return db.prepare("SELECT * FROM auth_user WHERE id = ? LIMIT 1").get(userId);
 }
 
-function sanitizeUser(row) {
+function sanitizeUser(row, options = {}) {
   if (!row) {
     return null;
   }
+
+  const access = options.access || resolveUserAccess(row);
 
   return {
     id: Number(row.id),
     username: String(row.username),
     firstName: String(row.first_name || ""),
     lastName: String(row.last_name || ""),
+    displayName: buildDisplayName(row.first_name, row.last_name, row.username),
     email: String(row.email || ""),
     isStaff: Boolean(row.is_staff),
     isSuperuser: Boolean(row.is_superuser),
     isActive: Boolean(row.is_active),
     lastLogin: row.last_login || null,
     dateJoined: row.date_joined || null,
+    moduleAccess: access.moduleAccess,
+    locationAccess: access.locationAccess,
   };
 }
 
 function getCurrentSession() {
+  bootstrapDatabase();
+
+  if (!currentSession) {
+    return null;
+  }
+
+  const freshRow = fetchUserRow(currentSession.id);
+
+  if (!freshRow || !Boolean(freshRow.is_active)) {
+    currentSession = null;
+    return null;
+  }
+
+  currentSession = sanitizeUser(freshRow);
   return currentSession;
 }
 
 function requireSession() {
-  if (!currentSession) {
+  const session = getCurrentSession();
+
+  if (!session) {
     throw new Error("Debes iniciar sesion para continuar.");
   }
 
-  return currentSession;
+  return session;
 }
 
 function requireStaffSession() {
@@ -293,6 +602,48 @@ function requireSuperuserSession() {
   }
 
   return session;
+}
+
+function requireModuleAccess(moduleKey) {
+  const session = requireSession();
+  const normalizedModuleKey = normalizeModuleKey(moduleKey);
+
+  if (!normalizedModuleKey) {
+    throw new Error("No reconoci ese modulo.");
+  }
+
+  if (session.isSuperuser) {
+    return session;
+  }
+
+  if (normalizedModuleKey === "admin" && !session.isStaff) {
+    throw new Error("No tienes permisos para administrar usuarios.");
+  }
+
+  if (!session.moduleAccess.includes(normalizedModuleKey)) {
+    throw new Error(`No tienes permisos para usar el modulo ${getModuleDefinition(normalizedModuleKey)?.label || normalizedModuleKey}.`);
+  }
+
+  return session;
+}
+
+function requireLocationAccess(locationValue) {
+  const session = requireSession();
+  const normalizedLocation = normalizeLocationValue(locationValue);
+
+  if (!normalizedLocation) {
+    throw new Error("No reconoci ese local o bodega.");
+  }
+
+  if (session.isSuperuser) {
+    return normalizedLocation;
+  }
+
+  if (!session.locationAccess.includes(normalizedLocation)) {
+    throw new Error("No tienes acceso al local seleccionado.");
+  }
+
+  return normalizedLocation;
 }
 
 function buildSalt(length = 22) {
@@ -342,6 +693,12 @@ function verifyDjangoPassword(password, encodedPassword) {
   return crypto.timingSafeEqual(actualBuffer, expectedBuffer);
 }
 
+function refreshCurrentSession(userId) {
+  const row = fetchUserRow(userId);
+  currentSession = row ? sanitizeUser(row) : null;
+  return currentSession;
+}
+
 function login(credentials) {
   bootstrapDatabase();
 
@@ -371,7 +728,7 @@ function logout() {
 }
 
 function getDashboardState() {
-  const session = requireSession();
+  const session = requireModuleAccess("dashboard");
   const row = db.prepare("SELECT state_value FROM app_state WHERE user_id = ? AND state_key = ?").get(session.id, DASHBOARD_STATE_KEY);
 
   if (!row) {
@@ -387,7 +744,7 @@ function getDashboardState() {
 }
 
 function saveDashboardState(payload) {
-  const session = requireSession();
+  const session = requireModuleAccess("dashboard");
   const statePayload = {
     config: payload?.config || null,
     lines: Array.isArray(payload?.lines) ? payload.lines : [],
@@ -406,9 +763,178 @@ function saveDashboardState(payload) {
 }
 
 function clearDashboardState() {
-  const session = requireSession();
+  const session = requireModuleAccess("dashboard");
   db.prepare("DELETE FROM app_state WHERE user_id = ? AND state_key = ?").run(session.id, DASHBOARD_STATE_KEY);
   return { cleared: true };
+}
+
+function buildHistoryUserLabel(row) {
+  return buildDisplayName(row?.first_name, row?.last_name, row?.username);
+}
+
+function mapHistoryLine(row) {
+  return {
+    id: Number(row.id || 0),
+    position: Number(row.position || 0),
+    code: String(row.code || ""),
+    product: String(row.product || ""),
+    packs: Number(row.packs || 0),
+    pcs: Number(row.pcs || 0),
+    total: Number(row.total || 0),
+    originValue: row.origin_value || null,
+    originLabel: row.origin_label || null,
+  };
+}
+
+function mapHistoryOrderLine(row) {
+  return {
+    id: Number(row.id || 0),
+    position: Number(row.position || 0),
+    code: String(row.code || ""),
+    product: String(row.product || ""),
+    packs: Number(row.requested_packs || 0),
+    pcs: Number(row.pcs || 0),
+    total: Number(row.total_requested_units || 0),
+    originValue: null,
+    originLabel: null,
+  };
+}
+
+function mapHistorySheet(row, options = {}) {
+  return {
+    id: Number(row.id || 0),
+    position: Number(row.position || 0),
+    sheetName: String(row.sheet_name || "Movimiento"),
+    title: String(row.title || ""),
+    originValue: row.origin_value || null,
+    originLabel: row.origin_label || null,
+    destinationValue: row.destination_value || null,
+    destinationLabel: row.destination_label || null,
+    lineCount: Number(row.line_count || 0),
+    totalPacks: Number(row.total_packs || 0),
+    totalUnits: Number(row.total_units || 0),
+    previewRows: Array.isArray(options.previewRows) ? options.previewRows : [],
+    lines: Array.isArray(options.lines) ? options.lines : [],
+  };
+}
+
+function mapHistoryExport(row, sheets = []) {
+  return {
+    id: Number(row.id || 0),
+    historyKey: `movement:${Number(row.id || 0)}`,
+    entryType: "movement",
+    entryTypeLabel: "Salida",
+    entryTone: "movement",
+    movementDate: String(row.movement_date || ""),
+    title: String(row.title || ""),
+    destinationValue: row.destination_value || null,
+    destinationLabel: row.destination_label || null,
+    originValue: row.origin_value || null,
+    originLabel: row.origin_label || null,
+    secondaryOriginValue: row.secondary_origin_value || null,
+    secondaryOriginLabel: row.secondary_origin_label || null,
+    isMixed: Boolean(row.is_mixed),
+    sheetCount: Number(row.sheet_count || 0),
+    lineCount: Number(row.line_count || 0),
+    totalPacks: Number(row.total_packs || 0),
+    totalUnits: Number(row.total_units || 0),
+    fileName: row.file_name || null,
+    filePath: row.file_path || null,
+    createdAt: row.created_at || null,
+    userId: Number(row.user_id || 0),
+    username: row.username || null,
+    userDisplayName: buildHistoryUserLabel(row),
+    statusKey: null,
+    statusLabel: null,
+    sheets,
+  };
+}
+
+function resolveHistoryOrderTone(statusKey) {
+  if (statusKey === "completed") {
+    return "order-completed";
+  }
+
+  if (statusKey === "reviewed") {
+    return "order-reviewed";
+  }
+
+  return "order-pending";
+}
+
+function mapHistoryOrderRecord(row, lines = [], options = {}) {
+  const locationDefinition = getLocationDefinition(row.location_value);
+  const locationLabel = locationDefinition?.label || row.location_value || "";
+  const statusKey = String(row.status_key || "pending");
+  const statusLabel = ORDER_STATUS_LABELS[statusKey] || ORDER_STATUS_LABELS.pending;
+  const previewRows = Array.isArray(options.previewRows) ? options.previewRows : [];
+  const totalPacks = lines.length
+    ? lines.reduce((acc, line) => acc + Number(line.packs || 0), 0)
+    : Number(row.total_requested_packs || 0);
+  const sheet = mapHistorySheet({
+    id: Number(row.id || 0),
+    position: 1,
+    sheet_name: "Pedido",
+    title: `${locationLabel} | ${statusLabel}`,
+    origin_value: null,
+    origin_label: null,
+    destination_value: row.location_value || null,
+    destination_label: locationLabel,
+    line_count: Number(row.line_count || lines.length || 0),
+    total_packs: totalPacks,
+    total_units: Number(row.total_requested_units || 0),
+  }, {
+    previewRows,
+    lines,
+  });
+
+  return {
+    id: Number(row.id || 0),
+    historyKey: `order:${Number(row.id || 0)}`,
+    entryType: "order",
+    entryTypeLabel: "Pedido",
+    entryTone: resolveHistoryOrderTone(statusKey),
+    movementDate: String(row.created_at || "").slice(0, 10),
+    title: `Pedido ${locationLabel} #${Number(row.id || 0)}`,
+    destinationValue: row.location_value || null,
+    destinationLabel: locationLabel,
+    originValue: null,
+    originLabel: null,
+    secondaryOriginValue: null,
+    secondaryOriginLabel: null,
+    isMixed: false,
+    sheetCount: 1,
+    lineCount: Number(row.line_count || lines.length || 0),
+    totalPacks,
+    totalUnits: Number(row.total_requested_units || 0),
+    fileName: null,
+    filePath: null,
+    createdAt: row.created_at || null,
+    userId: Number(row.created_by_user_id || 0),
+    username: row.username || null,
+    userDisplayName: buildDisplayName(row.first_name, row.last_name, row.username || row.created_by_name),
+    statusKey,
+    statusLabel,
+    sheets: [sheet],
+  };
+}
+
+function compareHistoryRecordsDesc(left, right) {
+  const leftDate = String(left?.movementDate || "");
+  const rightDate = String(right?.movementDate || "");
+
+  if (leftDate !== rightDate) {
+    return rightDate.localeCompare(leftDate);
+  }
+
+  const leftCreatedAt = String(left?.createdAt || "");
+  const rightCreatedAt = String(right?.createdAt || "");
+
+  if (leftCreatedAt !== rightCreatedAt) {
+    return rightCreatedAt.localeCompare(leftCreatedAt);
+  }
+
+  return Number(right?.id || 0) - Number(left?.id || 0);
 }
 
 function saveMovementExport(payload) {
@@ -619,7 +1145,7 @@ function saveMovementExport(payload) {
 
 function listMovementHistoryMonth(payload) {
   bootstrapDatabase();
-  requireSession();
+  const session = requireModuleAccess("history");
 
   const month = normalizeMonthKey(payload?.month);
   const exportRows = db.prepare(`
@@ -674,26 +1200,103 @@ function listMovementHistoryMonth(payload) {
     ORDER BY position ASC
     LIMIT 4
   `);
+  const orderPreviewStmt = db.prepare(`
+    SELECT
+      id,
+      position,
+      code,
+      product,
+      pcs,
+      requested_packs,
+      total_requested_units
+    FROM order_request_line
+    WHERE order_id = ?
+    ORDER BY position ASC
+    LIMIT 4
+  `);
+  const accessibleLocations = session.isSuperuser ? [] : session.locationAccess;
+  let orderRows = [];
+  let orderRangeRow = { total_orders: 0, min_date: null, max_date: null };
+
+  if (session.isSuperuser) {
+    orderRows = db.prepare(`
+      SELECT
+        order_request.*,
+        auth_user.username,
+        auth_user.first_name,
+        auth_user.last_name,
+        COALESCE(SUM(order_request_line.requested_packs), 0) AS total_requested_packs
+      FROM order_request
+      LEFT JOIN auth_user ON auth_user.id = order_request.created_by_user_id
+      LEFT JOIN order_request_line ON order_request_line.order_id = order_request.id
+      WHERE substr(order_request.created_at, 1, 7) = ?
+      GROUP BY order_request.id
+      ORDER BY order_request.created_at DESC, order_request.id DESC
+    `).all(month);
+    orderRangeRow = db.prepare(`
+      SELECT
+        COUNT(*) AS total_orders,
+        MIN(substr(created_at, 1, 10)) AS min_date,
+        MAX(substr(created_at, 1, 10)) AS max_date
+      FROM order_request
+    `).get();
+  } else if (accessibleLocations.length) {
+    const { clause, params } = buildInClause(accessibleLocations);
+    orderRows = db.prepare(`
+      SELECT
+        order_request.*,
+        auth_user.username,
+        auth_user.first_name,
+        auth_user.last_name,
+        COALESCE(SUM(order_request_line.requested_packs), 0) AS total_requested_packs
+      FROM order_request
+      LEFT JOIN auth_user ON auth_user.id = order_request.created_by_user_id
+      LEFT JOIN order_request_line ON order_request_line.order_id = order_request.id
+      WHERE substr(order_request.created_at, 1, 7) = ?
+        AND order_request.location_value IN (${clause})
+      GROUP BY order_request.id
+      ORDER BY order_request.created_at DESC, order_request.id DESC
+    `).all(month, ...params);
+    orderRangeRow = db.prepare(`
+      SELECT
+        COUNT(*) AS total_orders,
+        MIN(substr(created_at, 1, 10)) AS min_date,
+        MAX(substr(created_at, 1, 10)) AS max_date
+      FROM order_request
+      WHERE location_value IN (${clause})
+    `).get(...params);
+  }
+
+  const exportItems = exportRows.map((row) => {
+    const sheets = sheetStmt.all(row.id).map((sheet) => mapHistorySheet(
+      sheet,
+      { previewRows: previewStmt.all(sheet.id).map(mapHistoryLine) },
+    ));
+
+    return mapHistoryExport(row, sheets);
+  });
+  const orderItems = orderRows.map((row) => mapHistoryOrderRecord(
+    row,
+    [],
+    { previewRows: orderPreviewStmt.all(row.id).map(mapHistoryOrderLine) },
+  ));
+  const allItems = [...exportItems, ...orderItems].sort(compareHistoryRecordsDesc);
+  const minDates = [rangeRow?.min_date, orderRangeRow?.min_date].filter(Boolean).sort();
+  const maxDates = [rangeRow?.max_date, orderRangeRow?.max_date].filter(Boolean).sort();
+  const totalRecords = Number(rangeRow?.total_exports || 0) + Number(orderRangeRow?.total_orders || 0);
 
   return {
     month,
-    totalExports: Number(rangeRow?.total_exports || 0),
-    minMonth: rangeRow?.min_date ? String(rangeRow.min_date).slice(0, 7) : null,
-    maxMonth: rangeRow?.max_date ? String(rangeRow.max_date).slice(0, 7) : null,
-    items: exportRows.map((row) => {
-      const sheets = sheetStmt.all(row.id).map((sheet) => mapHistorySheet(
-        sheet,
-        { previewRows: previewStmt.all(sheet.id).map(mapHistoryLine) },
-      ));
-
-      return mapHistoryExport(row, sheets);
-    }),
+    totalExports: totalRecords,
+    minMonth: minDates.length ? String(minDates[0]).slice(0, 7) : null,
+    maxMonth: maxDates.length ? String(maxDates[maxDates.length - 1]).slice(0, 7) : null,
+    items: allItems,
   };
 }
 
 function getMovementHistoryExport(payload) {
   bootstrapDatabase();
-  requireSession();
+  requireModuleAccess("history");
 
   const exportId = Number(payload?.exportId);
 
@@ -758,8 +1361,85 @@ function getMovementHistoryExport(payload) {
   return mapHistoryExport(row, sheets);
 }
 
+function getHistoryRecord(payload) {
+  bootstrapDatabase();
+  requireModuleAccess("history");
+
+  const entryType = String(payload?.entryType || "movement").trim().toLowerCase();
+  const recordId = Number(payload?.recordId);
+
+  if (!Number.isInteger(recordId) || recordId <= 0) {
+    throw new Error("No encontre ese registro del historial.");
+  }
+
+  if (entryType === "order") {
+    const row = db.prepare(`
+      SELECT
+        order_request.*,
+        auth_user.username,
+        auth_user.first_name,
+        auth_user.last_name
+      FROM order_request
+      LEFT JOIN auth_user ON auth_user.id = order_request.created_by_user_id
+      WHERE order_request.id = ?
+      LIMIT 1
+    `).get(recordId);
+
+    if (!row) {
+      throw new Error("No encontre ese pedido en el historial.");
+    }
+
+    requireLocationAccess(row.location_value);
+
+    const lines = db.prepare(`
+      SELECT
+        id,
+        position,
+        code,
+        product,
+        pcs,
+        requested_packs,
+        total_requested_units
+      FROM order_request_line
+      WHERE order_id = ?
+      ORDER BY position ASC
+    `).all(recordId).map(mapHistoryOrderLine);
+
+    return mapHistoryOrderRecord(row, lines);
+  }
+
+  return getMovementHistoryExport({ exportId: recordId });
+}
+
+function saveUserAccess(userId, moduleAccess, locationAccess) {
+  const normalizedModuleAccess = normalizeModuleKeys(moduleAccess);
+  const normalizedLocationAccess = normalizeLocationValues(locationAccess);
+  const insertModule = db.prepare(`
+    INSERT INTO user_module_access (user_id, module_key, created_at)
+    VALUES (?, ?, ?)
+  `);
+  const insertLocation = db.prepare(`
+    INSERT INTO user_location_access (user_id, location_value, created_at)
+    VALUES (?, ?, ?)
+  `);
+  const transaction = db.transaction(() => {
+    db.prepare("DELETE FROM user_module_access WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM user_location_access WHERE user_id = ?").run(userId);
+
+    normalizedModuleAccess.forEach((moduleKey) => {
+      insertModule.run(userId, moduleKey, nowSql());
+    });
+
+    normalizedLocationAccess.forEach((locationValue) => {
+      insertLocation.run(userId, locationValue, nowSql());
+    });
+  });
+
+  transaction();
+}
+
 function listUsers() {
-  requireStaffSession();
+  requireModuleAccess("admin");
 
   return db
     .prepare(`
@@ -781,6 +1461,8 @@ function createUser(payload) {
   let isStaff = Boolean(payload?.isStaff);
   let isSuperuser = Boolean(payload?.isSuperuser);
   const isActive = payload?.isActive !== false;
+  let moduleAccess = normalizeModuleKeys(payload?.moduleAccess);
+  let locationAccess = normalizeLocationValues(payload?.locationAccess);
 
   if (!username) {
     throw new Error("El usuario es obligatorio.");
@@ -797,6 +1479,24 @@ function createUser(payload) {
 
   if (isSuperuser) {
     isStaff = true;
+    moduleAccess = getAllModuleKeys();
+    locationAccess = getAllLocationValues();
+  } else {
+    if (!moduleAccess.length) {
+      throw new Error("Selecciona al menos un modulo para este usuario.");
+    }
+
+    if (!locationAccess.length) {
+      throw new Error("Debes asignar al menos un local o bodega.");
+    }
+
+    if (!isStaff) {
+      moduleAccess = moduleAccess.filter((moduleKey) => moduleKey !== "admin");
+    }
+
+    if (isStaff && !moduleAccess.includes("admin")) {
+      moduleAccess.push("admin");
+    }
   }
 
   const existing = db.prepare("SELECT id FROM auth_user WHERE username = ? LIMIT 1").get(username);
@@ -807,39 +1507,38 @@ function createUser(payload) {
 
   const passwordHash = makeDjangoPassword(password);
   const dateJoined = nowSql();
-  const result = db.prepare(`
-    INSERT INTO auth_user (
-      password,
-      last_login,
-      is_superuser,
+  const transaction = db.transaction(() => {
+    const result = db.prepare(`
+      INSERT INTO auth_user (
+        password,
+        last_login,
+        is_superuser,
+        username,
+        last_name,
+        email,
+        is_staff,
+        is_active,
+        date_joined,
+        first_name
+      )
+      VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      passwordHash,
+      isSuperuser ? 1 : 0,
       username,
-      last_name,
+      lastName,
       email,
-      is_staff,
-      is_active,
-      date_joined,
-      first_name
-    )
-    VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    passwordHash,
-    isSuperuser ? 1 : 0,
-    username,
-    lastName,
-    email,
-    isStaff ? 1 : 0,
-    isActive ? 1 : 0,
-    dateJoined,
-    firstName,
-  );
+      isStaff ? 1 : 0,
+      isActive ? 1 : 0,
+      dateJoined,
+      firstName,
+    );
+    const userId = Number(result.lastInsertRowid);
+    saveUserAccess(userId, moduleAccess, locationAccess);
+    return userId;
+  });
 
-  return sanitizeUser(
-    db.prepare(`
-      SELECT id, username, first_name, last_name, email, is_staff, is_superuser, is_active, last_login, date_joined
-      FROM auth_user
-      WHERE id = ?
-    `).get(result.lastInsertRowid),
-  );
+  return sanitizeUser(fetchUserRow(transaction()));
 }
 
 function updateUser(payload) {
@@ -851,17 +1550,26 @@ function updateUser(payload) {
     throw new Error("No encontre ese usuario.");
   }
 
+  const targetAccess = resolveUserAccess(target);
   const firstName = String(payload?.firstName ?? target.first_name).trim();
   const lastName = String(payload?.lastName ?? target.last_name).trim();
   const email = String(payload?.email ?? target.email).trim();
   let isStaff = Boolean(payload?.isStaff ?? target.is_staff);
   let isSuperuser = Boolean(payload?.isSuperuser ?? target.is_superuser);
   let isActive = Boolean(payload?.isActive ?? target.is_active);
+  let moduleAccess = payload?.moduleAccess != null
+    ? normalizeModuleKeys(payload.moduleAccess)
+    : targetAccess.moduleAccess;
+  let locationAccess = payload?.locationAccess != null
+    ? normalizeLocationValues(payload.locationAccess)
+    : targetAccess.locationAccess;
 
   if (!session.isSuperuser) {
     isStaff = Boolean(target.is_staff);
     isSuperuser = Boolean(target.is_superuser);
     isActive = Boolean(target.is_active);
+    moduleAccess = targetAccess.moduleAccess;
+    locationAccess = targetAccess.locationAccess;
   }
 
   if (session.id === userId && session.isSuperuser && !isSuperuser) {
@@ -874,43 +1582,55 @@ function updateUser(payload) {
 
   if (isSuperuser) {
     isStaff = true;
+    moduleAccess = getAllModuleKeys();
+    locationAccess = getAllLocationValues();
+  } else {
+    if (!moduleAccess.length) {
+      throw new Error("Selecciona al menos un modulo para este usuario.");
+    }
+
+    if (!locationAccess.length) {
+      throw new Error("Debes asignar al menos un local o bodega.");
+    }
+
+    if (!isStaff) {
+      moduleAccess = moduleAccess.filter((moduleKey) => moduleKey !== "admin");
+    }
+
+    if (isStaff && !moduleAccess.includes("admin")) {
+      moduleAccess.push("admin");
+    }
   }
 
   if (!isActive && session.id === userId) {
     throw new Error("No puedes desactivar tu propio usuario.");
   }
 
-  db.prepare(`
-    UPDATE auth_user
-    SET first_name = ?, last_name = ?, email = ?, is_staff = ?, is_superuser = ?, is_active = ?
-    WHERE id = ?
-  `).run(
-    firstName,
-    lastName,
-    email,
-    isStaff ? 1 : 0,
-    isSuperuser ? 1 : 0,
-    isActive ? 1 : 0,
-    userId,
-  );
+  const transaction = db.transaction(() => {
+    db.prepare(`
+      UPDATE auth_user
+      SET first_name = ?, last_name = ?, email = ?, is_staff = ?, is_superuser = ?, is_active = ?
+      WHERE id = ?
+    `).run(
+      firstName,
+      lastName,
+      email,
+      isStaff ? 1 : 0,
+      isSuperuser ? 1 : 0,
+      isActive ? 1 : 0,
+      userId,
+    );
+
+    saveUserAccess(userId, moduleAccess, locationAccess);
+  });
+
+  transaction();
 
   if (currentSession && currentSession.id === userId) {
-    currentSession = sanitizeUser(
-      db.prepare(`
-        SELECT id, username, first_name, last_name, email, is_staff, is_superuser, is_active, last_login, date_joined
-        FROM auth_user
-        WHERE id = ?
-      `).get(userId),
-    );
+    refreshCurrentSession(userId);
   }
 
-  return sanitizeUser(
-    db.prepare(`
-      SELECT id, username, first_name, last_name, email, is_staff, is_superuser, is_active, last_login, date_joined
-      FROM auth_user
-      WHERE id = ?
-    `).get(userId),
-  );
+  return sanitizeUser(fetchUserRow(userId));
 }
 
 function resetUserPassword(payload) {
@@ -935,6 +1655,696 @@ function resetUserPassword(payload) {
   return { updated: true };
 }
 
+function getAppCatalog() {
+  bootstrapDatabase();
+
+  return {
+    modules: cloneModules(),
+    locations: cloneLocations(),
+    stockStatuses: Object.entries(STOCK_STATUS_LABELS).map(([key, label]) => ({ key, label })),
+    orderStatuses: Object.entries(ORDER_STATUS_LABELS).map(([key, label]) => ({ key, label })),
+  };
+}
+
+function normalizeInventoryItem(rawItem, locationValue, sourceName) {
+  const code = cleanProductCode(rawItem?.code);
+  const product = String(rawItem?.product || "").trim();
+  const pcs = toSafeInteger(rawItem?.pcs);
+  const stock = toSafeNumber(rawItem?.stock);
+  const cost = toOptionalNumber(rawItem?.cost);
+  const sale = toOptionalNumber(rawItem?.sale);
+  const locationDefinition = getLocationDefinition(locationValue);
+
+  if (!locationDefinition || !code || !product) {
+    return null;
+  }
+
+  const item = {
+    locationValue: locationDefinition.value,
+    locationLabel: locationDefinition.label,
+    sourceName: String(sourceName || rawItem?.sourceName || "").trim() || null,
+    code,
+    product,
+    pcs,
+    stock,
+    cost,
+    sale,
+  };
+
+  return {
+    ...item,
+    searchText: buildInventorySearchText(item),
+  };
+}
+
+function mapInventoryItem(row) {
+  const locationDefinition = getLocationDefinition(row.location_value);
+  const thresholds = resolveStockThresholds(
+    row.pcs,
+    row.custom_low_stock_units,
+    row.custom_medium_stock_units,
+  );
+  const stockStatus = resolveStockStatusKey(row.stock, thresholds);
+
+  return {
+    locationValue: row.location_value,
+    locationLabel: locationDefinition?.label || row.location_value,
+    code: String(row.code || ""),
+    product: String(row.product || ""),
+    pcs: Number(row.pcs || 0),
+    stock: Number(row.stock || 0),
+    cost: row.cost == null ? null : Number(row.cost),
+    sale: row.sale == null ? null : Number(row.sale),
+    sourceName: row.source_name || null,
+    stockStatus,
+    stockStatusLabel: STOCK_STATUS_LABELS[stockStatus] || STOCK_STATUS_LABELS.medium,
+    lowThresholdUnits: Number(thresholds.low || 0),
+    mediumThresholdUnits: Number(thresholds.medium || 0),
+    hasCustomThreshold: row.custom_low_stock_units != null || row.custom_medium_stock_units != null,
+    uploadedAt: row.uploaded_at || null,
+  };
+}
+
+function dedupeInventoryItems(items) {
+  const byCode = new Map();
+
+  items.forEach((item) => {
+    if (!item?.code) {
+      return;
+    }
+
+    byCode.set(item.code, item);
+  });
+
+  return Array.from(byCode.values());
+}
+
+function getInventoryOverview(payload) {
+  bootstrapDatabase();
+  requireModuleAccess("orders");
+
+  const requestedLocation = payload?.locationValue || requireSession().locationAccess[0] || getAllLocationValues()[0];
+  const locationValue = requireLocationAccess(requestedLocation);
+  const uploadRow = db.prepare(`
+    SELECT
+      inventory_upload.*,
+      auth_user.username AS uploaded_by_username,
+      auth_user.first_name AS uploaded_by_first_name,
+      auth_user.last_name AS uploaded_by_last_name
+    FROM inventory_upload
+    LEFT JOIN auth_user ON auth_user.id = inventory_upload.uploaded_by_user_id
+    WHERE inventory_upload.location_value = ?
+    LIMIT 1
+  `).get(locationValue);
+  const items = db.prepare(`
+    SELECT
+      location_inventory.*,
+      location_inventory_threshold.low_stock_units AS custom_low_stock_units,
+      location_inventory_threshold.medium_stock_units AS custom_medium_stock_units
+    FROM location_inventory
+    LEFT JOIN location_inventory_threshold
+      ON location_inventory_threshold.location_value = location_inventory.location_value
+      AND location_inventory_threshold.code = location_inventory.code
+    WHERE location_inventory.location_value = ?
+    ORDER BY location_inventory.product COLLATE NOCASE ASC
+  `).all(locationValue).map(mapInventoryItem)
+    .sort((left, right) => {
+      const leftWeight = left.stockStatus === "low" ? 0 : left.stockStatus === "medium" ? 1 : 2;
+      const rightWeight = right.stockStatus === "low" ? 0 : right.stockStatus === "medium" ? 1 : 2;
+
+      if (leftWeight !== rightWeight) {
+        return leftWeight - rightWeight;
+      }
+
+      if (left.stock !== right.stock) {
+        return left.stock - right.stock;
+      }
+
+      return left.product.localeCompare(right.product, "es-CL");
+    });
+
+  const summary = items.reduce((acc, item) => {
+    acc.total += 1;
+    acc[item.stockStatus] += 1;
+    return acc;
+  }, { total: 0, low: 0, medium: 0, high: 0 });
+
+  return {
+    locationValue,
+    locationLabel: getLocationDefinition(locationValue)?.label || locationValue,
+    fileName: uploadRow?.file_name || null,
+    uploadedAt: uploadRow?.uploaded_at || null,
+    uploadedBy: uploadRow
+      ? buildDisplayName(uploadRow.uploaded_by_first_name, uploadRow.uploaded_by_last_name, uploadRow.uploaded_by_username)
+      : null,
+    totalItems: Number(uploadRow?.total_items || items.length),
+    summary,
+    items,
+  };
+}
+
+function saveInventoryUpload(payload) {
+  bootstrapDatabase();
+
+  const session = requireModuleAccess("orders");
+  const locationValue = requireLocationAccess(payload?.locationValue);
+  const fileName = String(payload?.fileName || "").trim() || null;
+  const rawItems = Array.isArray(payload?.items) ? payload.items : [];
+  const normalizedItems = dedupeInventoryItems(rawItems
+    .map((item) => normalizeInventoryItem(item, locationValue, fileName))
+    .filter(Boolean));
+
+  if (!normalizedItems.length) {
+    throw new Error("No encontre filas validas para ese inventario.");
+  }
+
+  const timestamp = nowSql();
+  const insertItem = db.prepare(`
+    INSERT INTO location_inventory (
+      location_value,
+      code,
+      product,
+      pcs,
+      stock,
+      cost,
+      sale,
+      source_name,
+      search_text,
+      uploaded_by_user_id,
+      uploaded_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const transaction = db.transaction(() => {
+    db.prepare("DELETE FROM location_inventory WHERE location_value = ?").run(locationValue);
+
+    normalizedItems.forEach((item) => {
+      insertItem.run(
+        item.locationValue,
+        item.code,
+        item.product,
+        item.pcs,
+        item.stock,
+        item.cost,
+        item.sale,
+        item.sourceName,
+        item.searchText,
+        session.id,
+        timestamp,
+      );
+    });
+
+    db.prepare(`
+      INSERT INTO inventory_upload (
+        location_value,
+        file_name,
+        uploaded_by_user_id,
+        uploaded_at,
+        total_items
+      )
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(location_value) DO UPDATE SET
+        file_name = excluded.file_name,
+        uploaded_by_user_id = excluded.uploaded_by_user_id,
+        uploaded_at = excluded.uploaded_at,
+        total_items = excluded.total_items
+    `).run(locationValue, fileName, session.id, timestamp, normalizedItems.length);
+  });
+
+  transaction();
+
+  return getInventoryOverview({ locationValue });
+}
+
+function updateInventoryThreshold(payload) {
+  bootstrapDatabase();
+  requireModuleAccess("orders");
+
+  const session = requireSession();
+  const locationValue = requireLocationAccess(payload?.locationValue);
+  const code = cleanProductCode(payload?.code);
+  const lowStockUnits = Math.max(0, toSafeNumber(payload?.lowStockUnits));
+  const mediumStockUnits = Math.max(lowStockUnits + 1, toSafeNumber(payload?.mediumStockUnits));
+  const inventoryRow = db.prepare("SELECT code FROM location_inventory WHERE location_value = ? AND code = ? LIMIT 1").get(locationValue, code);
+
+  if (!inventoryRow) {
+    throw new Error("No encontre ese producto dentro del inventario activo.");
+  }
+
+  db.prepare(`
+    INSERT INTO location_inventory_threshold (
+      location_value,
+      code,
+      low_stock_units,
+      medium_stock_units,
+      updated_by_user_id,
+      updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(location_value, code) DO UPDATE SET
+      low_stock_units = excluded.low_stock_units,
+      medium_stock_units = excluded.medium_stock_units,
+      updated_by_user_id = excluded.updated_by_user_id,
+      updated_at = excluded.updated_at
+  `).run(locationValue, code, lowStockUnits, mediumStockUnits, session.id, nowSql());
+
+  return getInventoryOverview({ locationValue });
+}
+
+function mapOrderLine(row) {
+  return {
+    id: Number(row.id || 0),
+    position: Number(row.position || 0),
+    code: String(row.code || ""),
+    product: String(row.product || ""),
+    pcs: Number(row.pcs || 0),
+    currentStock: Number(row.current_stock || 0),
+    requestedPacks: Number(row.requested_packs || 0),
+    requestedUnits: Number(row.requested_units || 0),
+    totalRequestedUnits: Number(row.total_requested_units || 0),
+    thresholdStatus: String(row.threshold_status || "medium"),
+    thresholdStatusLabel: STOCK_STATUS_LABELS[String(row.threshold_status || "medium")] || STOCK_STATUS_LABELS.medium,
+  };
+}
+
+function mapOrderRecord(row, lines = []) {
+  const locationDefinition = getLocationDefinition(row.location_value);
+
+  return {
+    id: Number(row.id || 0),
+    locationValue: row.location_value || null,
+    locationLabel: locationDefinition?.label || row.location_value || "",
+    createdByUserId: Number(row.created_by_user_id || 0),
+    createdByDisplayName: buildDisplayName(row.first_name, row.last_name, row.username || row.created_by_name),
+    createdByName: row.created_by_name || null,
+    note: row.note || "",
+    statusKey: String(row.status_key || "pending"),
+    statusLabel: ORDER_STATUS_LABELS[String(row.status_key || "pending")] || ORDER_STATUS_LABELS.pending,
+    lineCount: Number(row.line_count || 0),
+    totalRequestedUnits: Number(row.total_requested_units || 0),
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+    lines,
+  };
+}
+
+function createNotification(userId, payload) {
+  db.prepare(`
+    INSERT INTO app_notification (
+      user_id,
+      type_key,
+      title,
+      message,
+      entity_type,
+      entity_id,
+      payload_json,
+      is_read,
+      created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+  `).run(
+    userId,
+    String(payload?.typeKey || "info").trim() || "info",
+    String(payload?.title || "").trim() || "Notificacion",
+    String(payload?.message || "").trim() || "",
+    payload?.entityType ? String(payload.entityType).trim() : null,
+    payload?.entityId != null ? Number(payload.entityId) : null,
+    payload?.payload ? JSON.stringify(payload.payload) : null,
+    nowSql(),
+  );
+}
+
+function createNotifications(userIds, payload) {
+  uniqueValues(userIds.map((userId) => Number(userId)).filter((userId) => Number.isInteger(userId) && userId > 0))
+    .forEach((userId) => createNotification(userId, payload));
+}
+
+function listActiveSuperuserIds() {
+  return db.prepare("SELECT id FROM auth_user WHERE is_superuser = 1 AND is_active = 1").all().map((row) => Number(row.id));
+}
+
+function createOrderRequest(payload) {
+  bootstrapDatabase();
+
+  const session = requireModuleAccess("orders");
+  const locationValue = requireLocationAccess(payload?.locationValue);
+  const locationDefinition = getLocationDefinition(locationValue);
+  const note = String(payload?.note || "").trim() || null;
+  const rawLines = Array.isArray(payload?.lines) ? payload.lines : [];
+  const normalizedLines = rawLines
+    .map((rawLine, index) => {
+      const code = cleanProductCode(rawLine?.code);
+      const inventoryRow = code
+        ? db.prepare("SELECT * FROM location_inventory WHERE location_value = ? AND code = ? LIMIT 1").get(locationValue, code)
+        : null;
+      const product = String(rawLine?.product || inventoryRow?.product || "").trim();
+      const pcs = toSafeInteger(rawLine?.pcs ?? inventoryRow?.pcs);
+      const requestedPacks = toSafeInteger(rawLine?.requestedPacks);
+      const requestedUnits = Math.max(0, toSafeNumber(rawLine?.requestedUnits));
+      const totalRequestedUnits = Math.max(0, requestedPacks * pcs + requestedUnits);
+      const currentStock = toSafeNumber(rawLine?.currentStock ?? inventoryRow?.stock);
+      const customThreshold = code
+        ? db.prepare(`
+          SELECT low_stock_units, medium_stock_units
+          FROM location_inventory_threshold
+          WHERE location_value = ? AND code = ?
+          LIMIT 1
+        `).get(locationValue, code)
+        : null;
+      const thresholdStatus = resolveStockStatusKey(currentStock, resolveStockThresholds(
+        pcs,
+        customThreshold?.low_stock_units,
+        customThreshold?.medium_stock_units,
+      ));
+
+      if (!code || !product || totalRequestedUnits <= 0) {
+        return null;
+      }
+
+      return {
+        position: index + 1,
+        code,
+        product,
+        pcs,
+        currentStock,
+        requestedPacks,
+        requestedUnits,
+        totalRequestedUnits,
+        thresholdStatus,
+      };
+    })
+    .filter(Boolean);
+
+  if (!normalizedLines.length) {
+    throw new Error("Agrega al menos una linea valida antes de enviar el pedido.");
+  }
+
+  const timestamp = nowSql();
+  const creatorName = session.displayName || session.username;
+  const totalRequestedUnits = normalizedLines.reduce((acc, line) => acc + line.totalRequestedUnits, 0);
+  const transaction = db.transaction(() => {
+    const orderResult = db.prepare(`
+      INSERT INTO order_request (
+        location_value,
+        created_by_user_id,
+        created_by_name,
+        note,
+        status_key,
+        line_count,
+        total_requested_units,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+    `).run(
+      locationValue,
+      session.id,
+      creatorName,
+      note,
+      normalizedLines.length,
+      totalRequestedUnits,
+      timestamp,
+      timestamp,
+    );
+    const orderId = Number(orderResult.lastInsertRowid);
+    const insertLine = db.prepare(`
+      INSERT INTO order_request_line (
+        order_id,
+        position,
+        code,
+        product,
+        pcs,
+        current_stock,
+        requested_packs,
+        requested_units,
+        total_requested_units,
+        threshold_status,
+        created_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    normalizedLines.forEach((line) => {
+      insertLine.run(
+        orderId,
+        line.position,
+        line.code,
+        line.product,
+        line.pcs,
+        line.currentStock,
+        line.requestedPacks,
+        line.requestedUnits,
+        line.totalRequestedUnits,
+        line.thresholdStatus,
+        timestamp,
+      );
+    });
+
+    createNotification(session.id, {
+      typeKey: "order-sent",
+      title: "Pedido enviado",
+      message: `Tu pedido para ${locationDefinition?.label || locationValue} fue enviado correctamente.`,
+      entityType: "order",
+      entityId: orderId,
+      payload: { locationValue },
+    });
+
+    createNotifications(
+      listActiveSuperuserIds().filter((userId) => userId !== session.id),
+      {
+        typeKey: "order-received",
+        title: "Nuevo pedido recibido",
+        message: `${creatorName} envio un pedido para ${locationDefinition?.label || locationValue}.`,
+        entityType: "order",
+        entityId: orderId,
+        payload: { locationValue, createdByUserId: session.id },
+      },
+    );
+
+    return orderId;
+  });
+
+  return getOrderRequest({ orderId: transaction() });
+}
+
+function listOrders(payload) {
+  bootstrapDatabase();
+
+  const session = requireModuleAccess("orders");
+  const selectedLocation = payload?.locationValue ? requireLocationAccess(payload.locationValue) : null;
+  const accessibleLocations = session.isSuperuser
+    ? (selectedLocation ? [selectedLocation] : getAllLocationValues())
+    : (selectedLocation ? [selectedLocation] : session.locationAccess);
+
+  if (!accessibleLocations.length) {
+    return {
+      availableLocations: session.locationAccess,
+      selectedLocation: selectedLocation || null,
+      items: [],
+    };
+  }
+
+  const { clause, params } = buildInClause(accessibleLocations);
+  const rows = db.prepare(`
+    SELECT
+      order_request.*,
+      auth_user.username,
+      auth_user.first_name,
+      auth_user.last_name
+    FROM order_request
+    LEFT JOIN auth_user ON auth_user.id = order_request.created_by_user_id
+    WHERE order_request.location_value IN (${clause})
+    ORDER BY
+      CASE order_request.status_key
+        WHEN 'pending' THEN 0
+        WHEN 'reviewed' THEN 1
+        WHEN 'completed' THEN 2
+        ELSE 3
+      END ASC,
+      order_request.created_at DESC,
+      order_request.id DESC
+  `).all(...params);
+
+  return {
+    availableLocations: session.isSuperuser ? getAllLocationValues() : session.locationAccess,
+    selectedLocation: selectedLocation || null,
+    items: rows.map((row) => mapOrderRecord(row)),
+  };
+}
+
+function getOrderRequest(payload) {
+  bootstrapDatabase();
+
+  requireModuleAccess("orders");
+  const orderId = Number(payload?.orderId);
+
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    throw new Error("No encontre ese pedido.");
+  }
+
+  const row = db.prepare(`
+    SELECT
+      order_request.*,
+      auth_user.username,
+      auth_user.first_name,
+      auth_user.last_name
+    FROM order_request
+    LEFT JOIN auth_user ON auth_user.id = order_request.created_by_user_id
+    WHERE order_request.id = ?
+    LIMIT 1
+  `).get(orderId);
+
+  if (!row) {
+    throw new Error("No encontre ese pedido.");
+  }
+
+  requireLocationAccess(row.location_value);
+
+  const lines = db.prepare(`
+    SELECT
+      id,
+      position,
+      code,
+      product,
+      pcs,
+      current_stock,
+      requested_packs,
+      requested_units,
+      total_requested_units,
+      threshold_status
+    FROM order_request_line
+    WHERE order_id = ?
+    ORDER BY position ASC
+  `).all(orderId).map(mapOrderLine);
+
+  return mapOrderRecord(row, lines);
+}
+
+function updateOrderStatus(payload) {
+  bootstrapDatabase();
+
+  const session = requireSuperuserSession();
+  const orderId = Number(payload?.orderId);
+  const statusKey = String(payload?.statusKey || "").trim().toLowerCase();
+
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    throw new Error("No encontre ese pedido.");
+  }
+
+  if (!ORDER_STATUS_LABELS[statusKey]) {
+    throw new Error("No reconoci ese estado de pedido.");
+  }
+
+  const order = db.prepare("SELECT * FROM order_request WHERE id = ? LIMIT 1").get(orderId);
+
+  if (!order) {
+    throw new Error("No encontre ese pedido.");
+  }
+
+  if (order.status_key === statusKey) {
+    return getOrderRequest({ orderId });
+  }
+
+  db.prepare(`
+    UPDATE order_request
+    SET status_key = ?, updated_at = ?
+    WHERE id = ?
+  `).run(statusKey, nowSql(), orderId);
+
+  createNotification(order.created_by_user_id, {
+    typeKey: "order-status",
+    title: "Estado del pedido actualizado",
+    message: `${session.displayName} dejo tu pedido ${ORDER_STATUS_LABELS[statusKey].toLowerCase()}.`,
+    entityType: "order",
+    entityId: orderId,
+    payload: { statusKey },
+  });
+
+  return getOrderRequest({ orderId });
+}
+
+function mapNotification(row) {
+  let payload = null;
+
+  if (row?.payload_json) {
+    try {
+      payload = JSON.parse(row.payload_json);
+    } catch (error) {
+      payload = null;
+    }
+  }
+
+  return {
+    id: Number(row.id || 0),
+    typeKey: String(row.type_key || "info"),
+    title: String(row.title || "Notificacion"),
+    message: String(row.message || ""),
+    entityType: row.entity_type || null,
+    entityId: row.entity_id == null ? null : Number(row.entity_id),
+    isRead: Boolean(row.is_read),
+    createdAt: row.created_at || null,
+    payload,
+  };
+}
+
+function listNotifications() {
+  bootstrapDatabase();
+
+  const session = requireSession();
+  const items = db.prepare(`
+    SELECT
+      id,
+      type_key,
+      title,
+      message,
+      entity_type,
+      entity_id,
+      payload_json,
+      is_read,
+      created_at
+    FROM app_notification
+    WHERE user_id = ?
+    ORDER BY is_read ASC, created_at DESC, id DESC
+    LIMIT ?
+  `).all(session.id, NOTIFICATION_LIMIT).map(mapNotification);
+  const unreadCount = Number(
+    db.prepare("SELECT COUNT(*) AS total FROM app_notification WHERE user_id = ? AND is_read = 0")
+      .get(session.id)?.total || 0,
+  );
+
+  return {
+    unreadCount,
+    items,
+  };
+}
+
+function markNotificationRead(payload) {
+  bootstrapDatabase();
+
+  const session = requireSession();
+  const notificationId = Number(payload?.notificationId);
+
+  if (!Number.isInteger(notificationId) || notificationId <= 0) {
+    throw new Error("No encontre esa notificacion.");
+  }
+
+  db.prepare(`
+    UPDATE app_notification
+    SET is_read = 1
+    WHERE id = ? AND user_id = ?
+  `).run(notificationId, session.id);
+
+  return listNotifications();
+}
+
+function markAllNotificationsRead() {
+  bootstrapDatabase();
+
+  const session = requireSession();
+  db.prepare("UPDATE app_notification SET is_read = 1 WHERE user_id = ?").run(session.id);
+  return listNotifications();
+}
+
 function getAppInfo() {
   bootstrapDatabase();
 
@@ -947,6 +2357,7 @@ function getAppInfo() {
 module.exports = {
   bootstrapDatabase,
   getAppInfo,
+  getAppCatalog,
   getCurrentSession,
   login,
   logout,
@@ -956,8 +2367,19 @@ module.exports = {
   saveMovementExport,
   listMovementHistoryMonth,
   getMovementHistoryExport,
+  getHistoryRecord,
   listUsers,
   createUser,
   updateUser,
   resetUserPassword,
+  saveInventoryUpload,
+  getInventoryOverview,
+  updateInventoryThreshold,
+  createOrderRequest,
+  listOrders,
+  getOrderRequest,
+  updateOrderStatus,
+  listNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
 };

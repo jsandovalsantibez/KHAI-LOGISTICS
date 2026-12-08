@@ -253,6 +253,10 @@
 }
 
 .log-field select {
+  color-scheme: light;
+}
+
+html[data-theme="dark"] .log-field select {
   color-scheme: dark;
 }
 
