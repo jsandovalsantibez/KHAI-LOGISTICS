@@ -58,3 +58,12 @@ Ver `PLAN-EN-LINEA.md`: lectura de eleventa por Firebird, backend en casa, PWA e
 - La rama local `backup/pre-push-cleanup` (`78c59ab`) es el mismo commit base, pero con node_modules incluido. No tiene nada nuevo.
 - `../ragnar` es la versión anterior en Django y no forma parte de esta app.
 - Para que GitHub quede al día hay que commitear y hacer push del trabajo local. Requiere confirmación de Koke.
+
+## Migración a web (2026-12-08)
+- Nueva carpeta `KHAI-DEV/`: servidor Node (sin Electron) que expone las 26 operaciones de `window.khai` como `POST /api/<operación>` y sirve el mismo front (`src/renderer`) como sitio web instalable (PWA: manifest + service worker).
+- `src/main/database.js` ahora funciona sin Electron y con sesión por petición (AsyncLocalStorage). Electron sigue funcionando igual (no se borró nada).
+- Login: `auth:login` devuelve un token firmado (HMAC, 14 días); el cliente (`KHAI-DEV/web/khai-web.js`) lo manda como `Authorization: Bearer`. Límite de 10 intentos fallidos por IP cada 10 min.
+- Descarga de Excel: `files.saveWorkbook` ahora descarga desde el navegador.
+- Correr: `cd KHAI-DEV && npm install && npm start` (puerto 3000; `KHAI_DATA_DIR` = carpeta de datos, `KHAI_SECRET` = secreto de firma opcional). Datos en `KHAI-DEV/data/` (se copia la base semilla la primera vez).
+- Probado: login, sesión, listar pedidos, rechazo sin token, HTML con shim y xlsx.
+- Pendiente: HTTPS (Cloudflare Tunnel), React+Vite, agente eleventa/Firebird, push de quiebre de stock, bugs 1–4 del diagnóstico, y para Vercel: la API necesita servidor persistente (SQLite), Vercel solo serviría el front.

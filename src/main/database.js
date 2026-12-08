@@ -2,8 +2,29 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
-const { app } = require("electron");
+const { AsyncLocalStorage } = require("async_hooks");
 const Database = require("better-sqlite3");
+
+// Electron es opcional: el servidor web (KHAI-DEV) corre en Node puro.
+let app = null;
+try {
+  if (process.versions.electron) app = require("electron").app;
+} catch (_) {}
+
+// Sesion por contexto: en la web cada peticion corre con su propio usuario.
+const sessionStore = new AsyncLocalStorage();
+let globalSession = null;
+const S = {
+  get session() {
+    const store = sessionStore.getStore();
+    return store ? store.session : globalSession;
+  },
+  set session(value) {
+    const store = sessionStore.getStore();
+    if (store) store.session = value;
+    else globalSession = value;
+  },
+};
 
 const {
   LOCATION_DEFINITIONS,
@@ -33,7 +54,6 @@ const STOCK_STATUS_LABELS = {
 };
 
 let db;
-let currentSession = null;
 
 function normalizeLocationToken(value) {
   return String(value || "")
@@ -83,15 +103,20 @@ function bootstrapDatabase() {
 }
 
 function resolveDatabasePath() {
+  if (!app) {
+    const dir = process.env.KHAI_DATA_DIR || path.resolve(__dirname, "..", "..", "KHAI-DEV", "data");
+    fs.mkdirSync(dir, { recursive: true });
+    return path.join(dir, "khai-logistic.sqlite3");
+  }
   return path.join(app.getPath("userData"), "khai-logistic.sqlite3");
 }
 
 function resolveSeedDatabasePath() {
+  const root = app ? app.getAppPath() : path.resolve(__dirname, "..", "..");
   const candidates = [
-    path.join(process.resourcesPath, "seed", "ragnar.sqlite3"),
-    path.join(app.getAppPath(), "resources", "seed", "ragnar.sqlite3"),
-    path.join(app.getAppPath(), "resources", "seed", "db.sqlite3"),
-    path.resolve(app.getAppPath(), "resources", "seed", "ragnar.sqlite3"),
+    ...(process.resourcesPath ? [path.join(process.resourcesPath, "seed", "ragnar.sqlite3")] : []),
+    path.join(root, "resources", "seed", "ragnar.sqlite3"),
+    path.join(root, "resources", "seed", "db.sqlite3"),
   ];
 
   return candidates.find((candidate) => fs.existsSync(candidate)) || null;
@@ -559,19 +584,19 @@ function sanitizeUser(row, options = {}) {
 function getCurrentSession() {
   bootstrapDatabase();
 
-  if (!currentSession) {
+  if (!S.session) {
     return null;
   }
 
-  const freshRow = fetchUserRow(currentSession.id);
+  const freshRow = fetchUserRow(S.session.id);
 
   if (!freshRow || !Boolean(freshRow.is_active)) {
-    currentSession = null;
+    S.session = null;
     return null;
   }
 
-  currentSession = sanitizeUser(freshRow);
-  return currentSession;
+  S.session = sanitizeUser(freshRow);
+  return S.session;
 }
 
 function requireSession() {
@@ -695,8 +720,8 @@ function verifyDjangoPassword(password, encodedPassword) {
 
 function refreshCurrentSession(userId) {
   const row = fetchUserRow(userId);
-  currentSession = row ? sanitizeUser(row) : null;
-  return currentSession;
+  S.session = row ? sanitizeUser(row) : null;
+  return S.session;
 }
 
 function login(credentials) {
@@ -717,13 +742,13 @@ function login(credentials) {
 
   const lastLogin = nowSql();
   db.prepare("UPDATE auth_user SET last_login = ? WHERE id = ?").run(lastLogin, user.id);
-  currentSession = sanitizeUser({ ...user, last_login: lastLogin });
+  S.session = sanitizeUser({ ...user, last_login: lastLogin });
 
-  return currentSession;
+  return S.session;
 }
 
 function logout() {
-  currentSession = null;
+  S.session = null;
   return { success: true };
 }
 
@@ -1626,7 +1651,7 @@ function updateUser(payload) {
 
   transaction();
 
-  if (currentSession && currentSession.id === userId) {
+  if (S.session && S.session.id === userId) {
     refreshCurrentSession(userId);
   }
 
@@ -2349,12 +2374,21 @@ function getAppInfo() {
   bootstrapDatabase();
 
   return {
-    version: app.getVersion(),
+    version: app ? app.getVersion() : require("./../../package.json").version,
     databasePath: resolveDatabasePath(),
   };
 }
 
+function runWithSession(userId, fn) {
+  return sessionStore.run({ session: null }, () => {
+    bootstrapDatabase();
+    if (userId) refreshCurrentSession(userId);
+    return fn(S.session);
+  });
+}
+
 module.exports = {
+  runWithSession,
   bootstrapDatabase,
   getAppInfo,
   getAppCatalog,
