@@ -94,3 +94,9 @@ Ver `PLAN-EN-LINEA.md`: lectura de eleventa por Firebird, backend en casa, PWA e
 - `KHAI-DEV/` es autocontenido: `server/database.js` y `server/catalog.js` (copia sin Electron), `seed/ragnar.sqlite3`, `legacy-web/` (front clásico, servido en `/legacy/`) y sus propias dependencias. No carga nada de la raíz ni de `legacy-electron/`.
 - Si existe `frontend/dist` (`npm run build:web` dentro de KHAI-DEV), el servidor sirve el front React en `/` (un solo puerto, sin Vercel). Si no, redirige a `/legacy/`.
 - Ojo: `database.js` quedó duplicado (legacy-electron/src/main y KHAI-DEV/server). Los cambios nuevos van solo en KHAI-DEV.
+
+## Etapa 6 (2026-12-08): la interfaz clásica es la principal
+- Koke prefirió el diseño del front viejo (logo de Khai, tema claro/oscuro, módulos, responsive) sobre el React básico. KHAI-DEV ahora sirve ese front (`KHAI-DEV/legacy-web`) en `/`; `/legacy/` queda como alias. Paridad total de funciones.
+- Las imágenes del login (bulldog) no salían porque el servidor no decodificaba `%20` en los nombres de archivo; corregido.
+- Vercel: `npm run build:static` en KHAI-DEV genera `dist-static/` apuntando a `KHAI_API_URL` (Root Directory `KHAI-DEV`, Output `dist-static`).
+- `frontend/` (React) queda en el repo sin uso; solo retomarlo si se decide una reescritura real con el mismo diseño.

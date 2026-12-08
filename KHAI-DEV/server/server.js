@@ -14,7 +14,6 @@ const push = require("./push");
 
 const PORT = Number(process.env.PORT || 3000);
 const LEGACY = path.resolve(__dirname, "..", "legacy-web");
-const DIST = path.resolve(__dirname, "..", "..", "frontend", "dist");
 const WEB = path.resolve(__dirname, "..", "web");
 const DATA_DIR = process.env.KHAI_DATA_DIR || path.resolve(__dirname, "..", "data");
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -164,18 +163,13 @@ async function handleAgent(req, res) {
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
 
-function serveFile(res, file, transform) {
+const { transformHtml } = require("./html");
+
+function serveFile(res, file) {
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); return res.end("No encontrado"); }
     const ext = path.extname(file).toLowerCase();
-    let out = buf;
-    if (ext === ".html") {
-      let html = buf.toString("utf8")
-        .replace("../../node_modules/xlsx/dist/xlsx.full.min.js", "/vendor/xlsx.js")
-        .replace(/<head>/i, '<head>\n  <link rel="manifest" href="/manifest.webmanifest">\n  <meta name="theme-color" content="#050506">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <link rel="icon" href="/legacy/assets/ragnar-logo.png">')
-        .replace(/<script/i, '<script src="/khai-web.js"></script>\n  <script');
-      out = Buffer.from(html);
-    }
+    const out = ext === ".html" ? Buffer.from(transformHtml(buf.toString("utf8"))) : buf;
     res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": ext === ".html" || path.basename(file) === "sw.js" ? "no-cache" : "public, max-age=300" });
     res.end(out);
   });
@@ -200,26 +194,20 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith("/api/")) return handleApi(req, res, url);
   if (url.pathname === "/healthz") return sendJson(res, 200, { ok: true });
   if (url.pathname === "/vendor/xlsx.js") return serveFile(res, path.join(__dirname, "..", "node_modules", "xlsx", "dist", "xlsx.full.min.js"));
+  if (url.pathname === "/config.js") { res.writeHead(200, { "Content-Type": MIME[".js"] }); return res.end("window.KHAI_API_URL = \"\";"); }
   for (const name of ["khai-web.js", "sw.js", "manifest.webmanifest"]) {
     if (url.pathname === "/" + name) return serveFile(res, path.join(WEB, name));
   }
-  if (url.pathname === "/assets/ragnar-logo.png") return serveFile(res, path.join(LEGACY, "assets", "ragnar-logo.png"));
-  if (url.pathname === "/legacy") { res.writeHead(302, { Location: "/legacy/login.html" }); return res.end(); }
-  if (url.pathname.startsWith("/legacy/")) {
-    const rel = url.pathname === "/legacy/" ? "/login.html" : url.pathname.slice("/legacy".length);
-    const file = safeJoin(LEGACY, rel);
-    if (!file) { res.writeHead(403); return res.end(); }
-    return serveFile(res, file);
-  }
-  // Front React compilado (frontend/dist) si existe; si no, se redirige al front clasico.
-  if (fs.existsSync(path.join(DIST, "index.html"))) {
-    const file = safeJoin(DIST, url.pathname);
-    if (file && fs.existsSync(file) && fs.statSync(file).isFile()) return serveFile(res, file);
-    return serveFile(res, path.join(DIST, "index.html"));
-  }
-  res.writeHead(302, { Location: "/legacy/login.html" });
-  res.end();
+  // Front clasico (legacy-web): es la interfaz principal. Las rutas /legacy/* se mantienen como alias.
+  let pathname;
+  try { pathname = decodeURIComponent(url.pathname); } catch (_) { res.writeHead(400); return res.end(); }
+  if (pathname.startsWith("/legacy")) pathname = pathname.slice("/legacy".length) || "/";
+  if (pathname === "/") pathname = "/login.html";
+  const file = safeJoin(LEGACY, pathname);
+  if (!file) { res.writeHead(403); return res.end(); }
+  serveFile(res, file);
 });
+
 
 db.bootstrapDatabase();
 server.listen(PORT, process.env.HOST || "0.0.0.0", () => { console.log(`KHAI-DEV escuchando en http://localhost:${PORT}`); console.log(`Clave del agente (X-Agent-Key): ${AGENT_KEY}`); });
