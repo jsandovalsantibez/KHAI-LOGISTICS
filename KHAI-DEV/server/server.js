@@ -13,6 +13,8 @@ Module._initPaths();
 process.env.KHAI_DATA_DIR = process.env.KHAI_DATA_DIR || path.resolve(__dirname, "..", "data");
 fs.mkdirSync(process.env.KHAI_DATA_DIR, { recursive: true });
 
+process.env.KHAI_SQLITE_PATH = require.resolve("better-sqlite3", { paths: [path.join(__dirname, "..")] });
+
 const db = require("../../src/main/database");
 
 const push = require("./push");
