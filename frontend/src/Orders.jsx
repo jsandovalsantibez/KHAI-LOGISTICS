@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { call } from "./api.js";
+import { readInventoryFile } from "./inventory.js";
 
 const COLORS = { low: "#e5484d", medium: "#f5a524", high: "#30a46c" };
 
@@ -34,6 +35,17 @@ export default function Orders({ session }) {
     return (inv?.items || []).filter((i) => (!onlyLow || i.stockStatus === "low") && (!t || i.product.toLowerCase().includes(t) || i.code.toLowerCase().includes(t))).slice(0, 200);
   }, [inv, q, onlyLow]);
 
+  const upload = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      setMsg("Procesando inventario…");
+      const payload = await call("orders:save-inventory", { locationValue: loc, fileName: file.name, items: await readInventoryFile(file) });
+      setInv(payload); setMsg(`Inventario cargado para ${locations.find((l) => l.value === loc)?.label}: ${payload.totalItems} productos.`);
+    } catch (err) { setMsg(err.message); }
+  };
+
   const lines = Object.values(draft).filter((l) => l.requestedPacks > 0 || l.requestedUnits > 0);
   const setLine = (item, field, value) => setDraft((d) => ({
     ...d,
@@ -54,6 +66,7 @@ export default function Orders({ session }) {
           {locations.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
         </select>
         <input placeholder="Buscar producto o código" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="button ghost" style={{ cursor: "pointer" }}>📂 Cargar Excel de eleventa<input type="file" accept=".xlsx,.xls,.csv" hidden onChange={upload} /></label>
         <label><input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> Solo stock bajo</label>
       </div>
       {msg && <p className="toast" onClick={() => setMsg("")}>{msg}</p>}
@@ -66,7 +79,7 @@ export default function Orders({ session }) {
         {items.map((i) => (
           <div className="item" key={i.code}>
             <span className="dot" style={{ background: COLORS[i.stockStatus] }} />
-            <div className="grow"><b>{i.product}</b><small>{i.code} · stock {i.stock} · embalaje {i.pcs || "—"}</small></div>
+            <div className="grow"><b>{i.product}</b><small>{i.code} · stock {i.stock} · embalaje {i.pcs || "—"}{i.minStock ? ` · mín ${i.minStock} / máx ${i.maxStock}` : ""}</small></div>
             {i.pcs > 0 && <input type="number" min="0" title="Cajas" placeholder="cajas" value={draft[i.code]?.requestedPacks || ""} onChange={(e) => setLine(i, "requestedPacks", e.target.value)} />}
             <input type="number" min="0" title="Unidades" placeholder="unid." value={draft[i.code]?.requestedUnits || ""} onChange={(e) => setLine(i, "requestedUnits", e.target.value)} />
           </div>

@@ -8,9 +8,11 @@
   const HEADERS = {
     code: ["codigo", "cod", "codigo producto", "codigo articulo", "r"],
     product: ["producto", "descripcion", "descripcion producto", "nombre", "articulo"],
-    cost: ["precio costo", "costo", "precio de costo", "preciocosto"],
-    sale: ["precio venta", "venta", "precio de venta", "precioventa"],
+    cost: ["precio costo", "costo", "precio de costo", "preciocosto", "p costo"],
+    sale: ["precio venta", "venta", "precio de venta", "precioventa", "p venta"],
     stock: ["existencia", "existencias", "stock", "inventario", "inv actual"],
+    min: ["inv minimo", "inventario minimo", "minimo", "stock minimo"],
+    max: ["inv maximo", "inventario maximo", "maximo", "stock maximo"],
   };
 
   const state = {
@@ -244,6 +246,8 @@
         const stock = parseNumberValue(readCell(row, HEADERS.stock));
         const cost = parseNumberValue(readCell(row, HEADERS.cost));
         const sale = parseNumberValue(readCell(row, HEADERS.sale));
+        const minStock = parseNumberValue(readCell(row, HEADERS.min));
+        const maxStock = parseNumberValue(readCell(row, HEADERS.max));
         const pcs = unitsFromProduct(product);
 
         if (!code || !product) {
@@ -257,6 +261,8 @@
           stock,
           cost,
           sale,
+          minStock,
+          maxStock,
         };
       })
       .filter(Boolean);
@@ -771,6 +777,10 @@
   }
 
   async function handleLocationChange(locationValue) {
+    if (locationValue !== state.selectedLocation) {
+      state.orderItems = [];
+    }
+
     state.selectedLocation = locationValue;
     syncLocationSelects();
     await refreshLocationData();

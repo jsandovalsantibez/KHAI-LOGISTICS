@@ -81,3 +81,10 @@ Ver `PLAN-EN-LINEA.md`: lectura de eleventa por Firebird, backend en casa, PWA e
 - Logística en React usa el inventario del origen guardado en el servidor (Excel o agente eleventa), no carga Excel en el momento. Descarga el XLSX en el navegador y guarda en Historial. Estado guardado con `dashboard:save-state`.
 - Probado con Playwright: login → Logística → Excel → Historial → Admin.
 - Pendiente: carga manual de Excel de inventario en React (el front viejo de KHAI-DEV aún la tiene), bugs 1–4 del diagnóstico, voz.
+
+## Etapa 4 (2026-12-08): carga de Excel y bugs
+- React Pedidos: botón "Cargar Excel de eleventa" (lee `P. Costo`, `P. Venta`, `Inv. Mínimo`, `Inv. Máximo`). Probado con el Excel real de Almarza (3.343 productos).
+- Alertas: prioridad umbral propio > Inv. Mín/Máx de eleventa (bajo ≤ mín, medio ≤ punto medio entre mín y máx) > cálculo por embalaje. Columnas nuevas `min_stock`/`max_stock` (migración automática).
+- Bug 1 y 2 corregidos: `nowSql()` guarda hora de Chile (America/Santiago), así las pantallas y el Historial agrupan bien. Los registros viejos ya guardados siguen en UTC.
+- Bug 3: el borrador de pedido se vacía al cambiar de local (front viejo; React ya lo hacía). Bug 4: typo `appId` corregido.
+- Sin corregir: bugs 5–9 (riesgos de diseño), códigos distintos entre locales (K90 vs Almarza).
