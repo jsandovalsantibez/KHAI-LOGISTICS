@@ -8,7 +8,7 @@
 - Módulos: Logística (salidas y exportación XLSX), Historial, Pedidos (stock por local, alertas, pedidos, bandeja) y Admin (usuarios, permisos por módulo y local).
 - Locales: bodegas KM90-1, KM90-2 y Almarza; locales Santa María, Temuco y Talca.
 - Base en uso: `%APPDATA%\khai-logistic\khai-logistic.sqlite3`. Base semilla: `resources/seed/ragnar.sqlite3`, con un superusuario.
-- Remoto: github.com/jsandovalsantibez/KHAI-LOGISTICS. Hay un solo commit y mucho trabajo sin commitear, incluido todo el módulo Pedidos.
+- Remoto: github.com/JSSAgrofresh/KHAI-LOGISTICS. Hay un solo commit y mucho trabajo sin commitear, incluido todo el módulo Pedidos.
 
 ## Forma de trabajo acordada
 - Diagnosticar, no desarrollar: la app se considera terminada.

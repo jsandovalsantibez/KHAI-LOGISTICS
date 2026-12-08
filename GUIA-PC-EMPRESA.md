@@ -2,7 +2,7 @@
 
 ## 1. Instalar (una vez)
 1. Instalar **Node.js 22 LTS** (nodejs.org). Verificar: `node -v`.
-2. Bajar el repo: `git clone https://github.com/jsandovalsantibez/KHAI-LOGISTICS.git` (o copiar la carpeta).
+2. Bajar el repo: `git clone https://github.com/JSSAgrofresh/KHAI-LOGISTICS.git` (o copiar la carpeta).
 3. `cd KHAI-LOGISTICS\KHAI-DEV` y `npm install`.
 4. `npm start`. La consola muestra la **clave del agente** (cópiala) y el puerto 3000.
 5. Abrir http://localhost:3000 (dashboard nuevo con menú lateral; el diseño anterior sigue en /legacy/). Usuario: el superusuario de la base semilla (la contraseña es la de la app actual).
