@@ -1,4 +1,4 @@
-clsappId: cl.sanai.khai-logistic
+appId: cl.sanai.khai-logistic
 productName: Khai Logistic
 compression: store
 asar: true

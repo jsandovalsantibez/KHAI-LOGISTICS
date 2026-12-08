@@ -330,14 +330,33 @@ function ensureAppSchema() {
     CREATE INDEX IF NOT EXISTS movement_export_line_sheet_idx
       ON movement_export_line (sheet_id, position ASC);
   `);
+
+  // Migraciones: Inv. Minimo / Maximo de eleventa por producto.
+  const inventoryColumns = db.prepare("PRAGMA table_info(location_inventory)").all().map((column) => column.name);
+
+  if (!inventoryColumns.includes("min_stock")) {
+    db.exec("ALTER TABLE location_inventory ADD COLUMN min_stock REAL NOT NULL DEFAULT 0");
+  }
+
+  if (!inventoryColumns.includes("max_stock")) {
+    db.exec("ALTER TABLE location_inventory ADD COLUMN max_stock REAL NOT NULL DEFAULT 0");
+  }
 }
 
+// Hora de Chile (America/Santiago) sin importar la zona del PC o servidor: las pantallas muestran estos textos tal cual.
+const CHILE_TIME = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Santiago",
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
+  hourCycle: "h23",
+});
+
 function nowSql() {
-  return new Date().toISOString().replace("T", " ").replace("Z", "000");
+  return `${CHILE_TIME.format(new Date())}.000`;
 }
 
 function currentMonthKey() {
-  return new Date().toISOString().slice(0, 7);
+  return CHILE_TIME.format(new Date()).slice(0, 7);
 }
 
 function normalizeMonthKey(value) {
@@ -470,8 +489,17 @@ function buildInClause(values) {
   };
 }
 
-function resolveStockThresholds(pcs, customLow, customMedium) {
+function resolveStockThresholds(pcs, customLow, customMedium, minStock = 0, maxStock = 0) {
   const packagingUnits = Math.max(0, toSafeInteger(pcs));
+  const min = Math.max(0, toSafeNumber(minStock));
+  const max = Math.max(0, toSafeNumber(maxStock));
+
+  // Prioridad: umbral propio del producto > Inv. Minimo/Maximo de eleventa > calculo por embalaje.
+  if (customLow == null && customMedium == null && min > 0) {
+    const medium = max > min ? Math.max(min + 1, Math.round((min + max) / 2)) : Math.max(min + 1, Math.ceil(min * 1.5));
+    return { low: min, medium };
+  }
+
   const low = customLow != null
     ? Math.max(0, toSafeNumber(customLow))
     : packagingUnits > 0
@@ -1698,6 +1726,8 @@ function normalizeInventoryItem(rawItem, locationValue, sourceName) {
   const stock = toSafeNumber(rawItem?.stock);
   const cost = toOptionalNumber(rawItem?.cost);
   const sale = toOptionalNumber(rawItem?.sale);
+  const minStock = Math.max(0, toSafeNumber(rawItem?.minStock));
+  const maxStock = Math.max(0, toSafeNumber(rawItem?.maxStock));
   const locationDefinition = getLocationDefinition(locationValue);
 
   if (!locationDefinition || !code || !product) {
@@ -1714,6 +1744,8 @@ function normalizeInventoryItem(rawItem, locationValue, sourceName) {
     stock,
     cost,
     sale,
+    minStock,
+    maxStock,
   };
 
   return {
@@ -1728,6 +1760,8 @@ function mapInventoryItem(row) {
     row.pcs,
     row.custom_low_stock_units,
     row.custom_medium_stock_units,
+    row.min_stock,
+    row.max_stock,
   );
   const stockStatus = resolveStockStatusKey(row.stock, thresholds);
 
@@ -1745,6 +1779,8 @@ function mapInventoryItem(row) {
     stockStatusLabel: STOCK_STATUS_LABELS[stockStatus] || STOCK_STATUS_LABELS.medium,
     lowThresholdUnits: Number(thresholds.low || 0),
     mediumThresholdUnits: Number(thresholds.medium || 0),
+    minStock: Number(row.min_stock || 0),
+    maxStock: Number(row.max_stock || 0),
     hasCustomThreshold: row.custom_low_stock_units != null || row.custom_medium_stock_units != null,
     uploadedAt: row.uploaded_at || null,
   };
@@ -1856,9 +1892,11 @@ function saveInventoryUpload(payload) {
       source_name,
       search_text,
       uploaded_by_user_id,
-      uploaded_at
+      uploaded_at,
+      min_stock,
+      max_stock
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const transaction = db.transaction(() => {
     db.prepare("DELETE FROM location_inventory WHERE location_value = ?").run(locationValue);
@@ -1876,6 +1914,8 @@ function saveInventoryUpload(payload) {
         item.searchText,
         session.id,
         timestamp,
+        item.minStock,
+        item.maxStock,
       );
     });
 
@@ -2040,6 +2080,8 @@ function createOrderRequest(payload) {
         pcs,
         customThreshold?.low_stock_units,
         customThreshold?.medium_stock_units,
+        inventoryRow?.min_stock,
+        inventoryRow?.max_stock,
       ));
 
       if (!code || !product || totalRequestedUnits <= 0) {

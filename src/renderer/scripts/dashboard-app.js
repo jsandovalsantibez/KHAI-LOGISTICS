@@ -16,8 +16,8 @@
   const HEADERS = {
     code: ["codigo", "cod", "codigo producto", "codigo articulo", "r"],
     product: ["producto", "descripcion", "descripcion producto", "nombre", "articulo"],
-    cost: ["precio costo", "costo", "precio de costo", "preciocosto"],
-    sale: ["precio venta", "venta", "precio de venta", "precioventa"],
+    cost: ["precio costo", "costo", "precio de costo", "preciocosto", "p costo"],
+    sale: ["precio venta", "venta", "precio de venta", "precioventa", "p venta"],
     stock: ["existencia", "existencias", "stock", "inventario", "inv actual"],
   };
   const api = window.khai?.dashboard || null;

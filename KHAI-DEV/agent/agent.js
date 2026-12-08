@@ -36,6 +36,8 @@ async function detectColumns(db) {
     cost: pick(["PCOSTO", "COSTO", "PRECIO_COSTO"]),
     sale: pick(["PVENTA", "PRECIO", "PRECIO_VENTA"]),
     stock: pick(["DINVENTARIO", "EXISTENCIA", "INVENTARIO", "CANTIDAD", "STOCK"]),
+    min: pick(["DINVMINIMO", "INV_MINIMO", "MINIMO", "STOCK_MINIMO"]),
+    max: pick(["DINVMAXIMO", "INV_MAXIMO", "MAXIMO", "STOCK_MAXIMO"]),
     deleted: pick(["ELIMINADO_EN", "ELIMINADO"]),
     usesInv: pick(["INV_USADO", "USA_INVENTARIO", "USAINVENTARIO"]),
   };
@@ -43,7 +45,7 @@ async function detectColumns(db) {
 
 async function readProducts(db, c) {
   if (!c.code || !c.name || !c.stock) throw new Error(`No reconoci columnas de PRODUCTOS. Ejecuta con --discover. Columnas: ${c.all.join(", ")}`);
-  const sel = [c.code, c.name, c.cost, c.sale, c.stock].filter(Boolean).join(", ");
+  const sel = [c.code, c.name, c.cost, c.sale, c.stock, c.min, c.max].filter(Boolean).join(", ");
   const where = c.deleted ? `WHERE ${c.deleted} IS NULL` : "";
   const rows = await query(db, `SELECT ${sel} FROM PRODUCTOS ${where}`);
   return rows.map((r) => {
@@ -55,6 +57,8 @@ async function readProducts(db, c) {
       stock: Number(r[c.stock]) || 0,
       cost: c.cost ? Number(r[c.cost]) || null : null,
       sale: c.sale ? Number(r[c.sale]) || null : null,
+      minStock: c.min ? Number(r[c.min]) || 0 : 0,
+      maxStock: c.max ? Number(r[c.max]) || 0 : 0,
     };
   }).filter((p) => p.code && p.product);
 }
