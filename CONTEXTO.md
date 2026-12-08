@@ -75,3 +75,9 @@ Ver `PLAN-EN-LINEA.md`: lectura de eleventa por Firebird, backend en casa, PWA e
 - Agente eleventa: `KHAI-DEV/agent/` (node-firebird). Autodetecta MultiCaja/MonoCaja y columnas de PRODUCTOS; envía a `POST /agent/inventory` con `X-Agent-Key` (data/.agentkey). `ingestAgentInventory` en database.js notifica a superusuarios y usuarios del local cuando un producto pasa a stock bajo. **Sin probar contra Firebird real** (los nombres de columnas son candidatos; usar `npm run discover`).
 - Guía para el PC de la empresa: `GUIA-PC-EMPRESA.md`.
 - Pendiente: React solo cubre Pedidos (Logística, Historial, Admin siguen en el front viejo servido por KHAI-DEV), bugs 1–4, push de pedidos nuevos, voz.
+
+## Etapa 3 (2026-12-08): React completo
+- PR 2 mergeado. `frontend/` ahora tiene Pedidos, Logística, Historial y Admin (pestañas según permisos).
+- Logística en React usa el inventario del origen guardado en el servidor (Excel o agente eleventa), no carga Excel en el momento. Descarga el XLSX en el navegador y guarda en Historial. Estado guardado con `dashboard:save-state`.
+- Probado con Playwright: login → Logística → Excel → Historial → Admin.
+- Pendiente: carga manual de Excel de inventario en React (el front viejo de KHAI-DEV aún la tiene), bugs 1–4 del diagnóstico, voz.

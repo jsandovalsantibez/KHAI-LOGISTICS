@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { call, enablePush } from "./api.js";
 import Orders from "./Orders.jsx";
+import Logistics from "./Logistics.jsx";
+import History from "./History.jsx";
+import Admin from "./Admin.jsx";
+
+const VIEWS = [["orders", "Pedidos", Orders], ["dashboard", "Logística", Logistics], ["history", "Historial", History], ["admin", "Admin", Admin]];
 
 function Login({ onDone }) {
   const [u, setU] = useState("");
@@ -29,6 +34,7 @@ export default function App() {
   const [session, setSession] = useState(undefined);
   const [notes, setNotes] = useState([]);
   const [msg, setMsg] = useState("");
+  const [view, setView] = useState(location.hash.slice(1) || "orders");
 
   useEffect(() => { call("auth:get-session").then(setSession).catch(() => setSession(null)); }, []);
   useEffect(() => {
@@ -43,10 +49,14 @@ export default function App() {
   if (!session) return <Login onDone={setSession} />;
   const unread = (Array.isArray(notes) ? notes : []).filter((n) => !n.isRead);
 
+  const allowed = VIEWS.filter(([k]) => session.isSuperuser || (k === "admin" ? session.isStaff && session.moduleAccess.includes(k) : session.moduleAccess.includes(k)));
+  const Current = (allowed.find(([k]) => k === view) || allowed[0] || VIEWS[0])[2];
+
   return (
     <>
       <header>
-        <strong>Khai · Pedidos</strong>
+        <strong>Khai</strong>
+        <nav>{allowed.map(([k, t]) => <button key={k} className={k === view ? "tab on" : "tab"} onClick={() => { setView(k); location.hash = k; }}>{t}</button>)}</nav>
         <span className="grow" />
         {"PushManager" in window && <button className="ghost" onClick={() => enablePush().then(() => setMsg("Avisos activados")).catch((e) => setMsg(e.message))}>🔔 Avisos</button>}
         <button className="ghost" onClick={() => call("auth:logout").then(() => setSession(null))}>Salir ({session.displayName})</button>
@@ -58,7 +68,7 @@ export default function App() {
           <button className="ghost" onClick={() => call("notifications:read-all").then(() => setNotes([]))}>Marcar leídas</button>
         </section>
       )}
-      <Orders session={session} />
+      <Current session={session} />
     </>
   );
 }

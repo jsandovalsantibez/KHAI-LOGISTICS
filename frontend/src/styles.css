@@ -18,3 +18,7 @@ button.ghost { background:transparent; color:#eee; border:1px solid var(--line);
 .notes { margin:10px 14px; display:flex; flex-direction:column; gap:6px; }
 .sticky { position:fixed; left:0; right:0; bottom:0; display:flex; gap:8px; align-items:center; border-radius:12px 12px 0 0; z-index:6; }
 .sticky input { flex:1; }
+nav { display:flex; gap:4px; } .tab { background:transparent; color:#aaa; padding:7px 10px; } .tab.on { background:#1d1d22; color:var(--gold); }
+.pick { cursor:pointer; } .pick:hover { background:#14141a; } h2,h3 { margin:16px 0 6px; }
+table { width:100%; border-collapse:collapse; margin-top:6px; } th,td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); font-size:13px; }
+.form { margin:12px 0; display:flex; flex-direction:column; gap:8px; } label { display:inline-flex; gap:5px; align-items:center; }
