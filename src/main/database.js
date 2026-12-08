@@ -3,7 +3,8 @@ const fs = require("fs");
 const path = require("path");
 
 const { AsyncLocalStorage } = require("async_hooks");
-const Database = require("better-sqlite3");
+// El servidor web fija KHAI_SQLITE_PATH para usar su propio better-sqlite3 (compilado para Node, no para Electron).
+const Database = require(process.env.KHAI_SQLITE_PATH || "better-sqlite3");
 
 // Electron es opcional: el servidor web (KHAI-DEV) corre en Node puro.
 let app = null;
