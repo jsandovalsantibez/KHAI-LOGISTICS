@@ -1,7 +1,7 @@
 {
   "name": "Khai Logistic",
   "short_name": "Khai",
-  "start_url": "/login.html",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#050506",

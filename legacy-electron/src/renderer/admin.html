@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Khai Logistic | Admin</title>
+  <link rel="stylesheet" href="./styles/base.css">
+  <link rel="stylesheet" href="./styles/admin.css">
+</head>
+<body data-view="admin" data-requires-auth="true" data-requires-admin="true" data-required-module="admin">
+  <div class="site-bg"></div>
+  <div class="site-noise"></div>
+
+  <header class="site-header">
+    <div class="site-header__inner">
+      <div class="site-header__lead">
+        <a class="button button--ghost back-button" href="./modules.html">Volver</a>
+        <a class="brand brand--wordmark" href="./modules.html">
+          <span class="brand__copy">
+            <strong>Khai Logistic</strong>
+            <small>Modulo de administracion</small>
+          </span>
+        </a>
+      </div>
+
+      <div class="site-actions">
+        <div class="notification-shell" id="siteNotifications" hidden></div>
+        <button class="theme-toggle" type="button" data-theme-toggle>
+          <span class="theme-toggle__dot"></span>
+          <span data-theme-toggle-label>Claro</span>
+        </button>
+        <button class="button button--ghost" type="button" data-logout-button hidden>Salir</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell shell-wide">
+    <section class="admin-hero surface">
+      <div>
+        <div class="eyebrow">Administracion local</div>
+        <h1 class="headline">Gestion de usuarios de escritorio</h1>
+        <p class="copy">
+          Esta capa reemplaza la necesidad del admin web para el alcance actual: lista usuarios,
+          crea accesos nuevos, ajusta permisos y resetea contrasenas.
+        </p>
+      </div>
+      <div class="admin-session">
+        <span class="admin-session__label">Sesion activa</span>
+        <strong id="adminSessionName">Cargando...</strong>
+        <small id="adminSessionRole">Verificando permisos...</small>
+      </div>
+    </section>
+
+    <section class="admin-grid">
+      <article class="surface admin-panel">
+        <div class="eyebrow">Nuevo usuario</div>
+        <h2 class="section-title">Crear acceso</h2>
+        <form class="admin-form" id="createUserForm">
+          <label class="admin-field">
+            <span>Usuario</span>
+            <input type="text" id="createUsername" placeholder="Ej: operador1" required>
+          </label>
+          <label class="admin-field">
+            <span>Nombre</span>
+            <input type="text" id="createFirstName" placeholder="Nombre">
+          </label>
+          <label class="admin-field">
+            <span>Apellido</span>
+            <input type="text" id="createLastName" placeholder="Apellido">
+          </label>
+          <label class="admin-field">
+            <span>Email</span>
+            <input type="email" id="createEmail" placeholder="correo@empresa.cl">
+          </label>
+          <label class="admin-field">
+            <span>Contrasena</span>
+            <input type="password" id="createPassword" placeholder="Minimo 6 caracteres" required>
+          </label>
+          <div class="admin-group">
+            <span class="admin-group__label">Modulos habilitados</span>
+            <div class="admin-check-grid" id="createModuleAccess"></div>
+          </div>
+          <div class="admin-group">
+            <span class="admin-group__label">Locales asignados</span>
+            <div class="admin-check-grid" id="createLocationAccess"></div>
+          </div>
+          <label class="admin-check">
+            <input type="checkbox" id="createIsActive" checked>
+            <span>Usuario activo</span>
+          </label>
+          <label class="admin-check">
+            <input type="checkbox" id="createIsStaff">
+            <span>Acceso admin</span>
+          </label>
+          <label class="admin-check">
+            <input type="checkbox" id="createIsSuperuser">
+            <span>Superusuario</span>
+          </label>
+          <button class="button button--primary" type="submit">Crear usuario</button>
+        </form>
+      </article>
+
+      <article class="surface admin-panel admin-panel--wide">
+        <div class="admin-toolbar">
+          <div>
+            <div class="eyebrow">Usuarios</div>
+            <h2 class="section-title">Directorio actual</h2>
+          </div>
+          <div class="admin-meta" id="userCount">0 usuarios</div>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th>Nombre</th>
+                <th>Rol</th>
+                <th>Modulos</th>
+                <th>Locales</th>
+                <th>Estado</th>
+                <th>Ultimo acceso</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody">
+              <tr><td colspan="7" class="admin-empty">Cargando usuarios...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="surface admin-panel">
+        <div class="eyebrow">Editar usuario</div>
+        <h2 class="section-title" id="editCardTitle">Selecciona un usuario</h2>
+        <form class="admin-form" id="editUserForm">
+          <label class="admin-field">
+            <span>Usuario</span>
+            <input type="text" id="editUsername" disabled>
+          </label>
+          <label class="admin-field">
+            <span>Nombre</span>
+            <input type="text" id="editFirstName" disabled>
+          </label>
+          <label class="admin-field">
+            <span>Apellido</span>
+            <input type="text" id="editLastName" disabled>
+          </label>
+          <label class="admin-field">
+            <span>Email</span>
+            <input type="email" id="editEmail" disabled>
+          </label>
+          <div class="admin-group">
+            <span class="admin-group__label">Modulos habilitados</span>
+            <div class="admin-check-grid" id="editModuleAccess"></div>
+          </div>
+          <div class="admin-group">
+            <span class="admin-group__label">Locales asignados</span>
+            <div class="admin-check-grid" id="editLocationAccess"></div>
+          </div>
+          <label class="admin-check">
+            <input type="checkbox" id="editIsActive" disabled>
+            <span>Usuario activo</span>
+          </label>
+          <label class="admin-check">
+            <input type="checkbox" id="editIsStaff" disabled>
+            <span>Acceso admin</span>
+          </label>
+          <label class="admin-check">
+            <input type="checkbox" id="editIsSuperuser" disabled>
+            <span>Superusuario</span>
+          </label>
+          <button class="button button--primary" type="submit" id="saveUserButton" disabled>Guardar cambios</button>
+        </form>
+      </article>
+
+      <article class="surface admin-panel">
+        <div class="eyebrow">Seguridad</div>
+        <h2 class="section-title">Resetear contrasena</h2>
+        <form class="admin-form" id="passwordResetForm">
+          <label class="admin-field">
+            <span>Nueva contrasena</span>
+            <input type="password" id="resetPassword" placeholder="Minimo 6 caracteres" disabled>
+          </label>
+          <button class="button button--secondary" type="submit" id="resetPasswordButton" disabled>Actualizar contrasena</button>
+        </form>
+        <p class="copy admin-help">
+          El reset usa el mismo formato de hash compatible con Django para conservar continuidad de usuarios.
+        </p>
+      </article>
+    </section>
+
+    <div class="admin-toast" id="adminToast"></div>
+  </main>
+
+  <script src="./scripts/shell.js"></script>
+  <script src="./scripts/admin.js"></script>
+</body>
+</html>

@@ -3,24 +3,18 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const Module = require("module");
-
-// El database.js compartido resuelve better-sqlite3 desde este paquete (compilado para Node, no Electron).
-process.env.NODE_PATH = [path.join(__dirname, "..", "node_modules"), process.env.NODE_PATH || ""].join(path.delimiter);
-Module._initPaths();
 
 // Carpeta de datos: debe fijarse antes de cargar database.js y push.js.
 process.env.KHAI_DATA_DIR = process.env.KHAI_DATA_DIR || path.resolve(__dirname, "..", "data");
 fs.mkdirSync(process.env.KHAI_DATA_DIR, { recursive: true });
 
-process.env.KHAI_SQLITE_PATH = require.resolve("better-sqlite3", { paths: [path.join(__dirname, "..")] });
-
-const db = require("../../src/main/database");
+const db = require("./database");
 
 const push = require("./push");
 
 const PORT = Number(process.env.PORT || 3000);
-const RENDERER = path.resolve(__dirname, "..", "..", "src", "renderer");
+const LEGACY = path.resolve(__dirname, "..", "legacy-web");
+const DIST = path.resolve(__dirname, "..", "..", "frontend", "dist");
 const WEB = path.resolve(__dirname, "..", "web");
 const DATA_DIR = process.env.KHAI_DATA_DIR || path.resolve(__dirname, "..", "data");
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -178,7 +172,7 @@ function serveFile(res, file, transform) {
     if (ext === ".html") {
       let html = buf.toString("utf8")
         .replace("../../node_modules/xlsx/dist/xlsx.full.min.js", "/vendor/xlsx.js")
-        .replace(/<head>/i, '<head>\n  <link rel="manifest" href="/manifest.webmanifest">\n  <meta name="theme-color" content="#050506">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <link rel="icon" href="/assets/ragnar-logo.png">')
+        .replace(/<head>/i, '<head>\n  <link rel="manifest" href="/manifest.webmanifest">\n  <meta name="theme-color" content="#050506">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <link rel="icon" href="/legacy/assets/ragnar-logo.png">')
         .replace(/<script/i, '<script src="/khai-web.js"></script>\n  <script');
       out = Buffer.from(html);
     }
@@ -209,10 +203,22 @@ const server = http.createServer(async (req, res) => {
   for (const name of ["khai-web.js", "sw.js", "manifest.webmanifest"]) {
     if (url.pathname === "/" + name) return serveFile(res, path.join(WEB, name));
   }
-  let rel = url.pathname === "/" ? "/login.html" : url.pathname;
-  const file = safeJoin(RENDERER, rel);
-  if (!file) { res.writeHead(403); return res.end(); }
-  serveFile(res, file);
+  if (url.pathname === "/assets/ragnar-logo.png") return serveFile(res, path.join(LEGACY, "assets", "ragnar-logo.png"));
+  if (url.pathname === "/legacy") { res.writeHead(302, { Location: "/legacy/login.html" }); return res.end(); }
+  if (url.pathname.startsWith("/legacy/")) {
+    const rel = url.pathname === "/legacy/" ? "/login.html" : url.pathname.slice("/legacy".length);
+    const file = safeJoin(LEGACY, rel);
+    if (!file) { res.writeHead(403); return res.end(); }
+    return serveFile(res, file);
+  }
+  // Front React compilado (frontend/dist) si existe; si no, se redirige al front clasico.
+  if (fs.existsSync(path.join(DIST, "index.html"))) {
+    const file = safeJoin(DIST, url.pathname);
+    if (file && fs.existsSync(file) && fs.statSync(file).isFile()) return serveFile(res, file);
+    return serveFile(res, path.join(DIST, "index.html"));
+  }
+  res.writeHead(302, { Location: "/legacy/login.html" });
+  res.end();
 });
 
 db.bootstrapDatabase();
