@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call } from "./api.js";
 import { readInventoryFile } from "./inventory.js";
+import { CalendarGrid } from "./Calendar.jsx";
 import { Badge, Card, Empty, Icon, Modal, PageHead, useToast } from "./ui.jsx";
 import { LOC_COLORS, ORDER_STATUS, STATUS, fmtDateTime, fmtNum, fmtMoney } from "./util.js";
 
@@ -23,6 +24,8 @@ export default function Orders({ session }) {
   const [thr, setThr] = useState({ low: "", medium: "" });
   const [openOrder, setOpenOrder] = useState(null);
   const [orderFilter, setOrderFilter] = useState("all");
+  const [calMonth, setCalMonth] = useState(new Date().toLocaleDateString("sv-SE").slice(0, 7));
+  const [calDay, setCalDay] = useState("");
   const [limit, setLimit] = useState(120);
   const fileRef = useRef();
 
@@ -87,7 +90,9 @@ export default function Orders({ session }) {
     try { await call("orders:update-status", { orderId: o.id, statusKey }); reload(); if (openOrder?.id === o.id) setOpenOrder(await call("orders:get", { orderId: o.id })); toast("Estado actualizado."); } catch (e) { toast(e.message, "err"); }
   };
 
-  const shownOrders = orders.filter((o) => orderFilter === "all" || o.statusKey === orderFilter);
+  const dayOf = (o) => String(o.createdAt || "").slice(0, 10);
+  const shownOrders = orders.filter((o) => (orderFilter === "all" || o.statusKey === orderFilter) && (!calDay || dayOf(o) === calDay));
+  const orderMarkers = orders.reduce((m, o) => ((m[dayOf(o)] ||= []).push(statusColor(o.statusKey)), m), {});
   const draftUnits = draft.reduce((a, l) => a + l.total, 0);
 
   return (
@@ -172,7 +177,8 @@ export default function Orders({ session }) {
       )}
 
       {tab === "review" && (
-        <Card title={`Pedidos de ${label(loc)}`} actions={<select value={orderFilter} onChange={(e) => setOrderFilter(e.target.value)}><option value="all">Todos</option>{Object.entries(ORDER_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}>
+        <div className="grid g-main" style={{ alignItems: "start" }}>
+        <Card title={`Pedidos de ${label(loc)}`} subtitle={calDay ? `Día ${calDay}` : "Todos los días"} actions={<><select value={orderFilter} onChange={(e) => setOrderFilter(e.target.value)}><option value="all">Todos</option>{Object.entries(ORDER_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>{calDay && <button className="btn btn--ghost btn--sm" onClick={() => setCalDay("")}>Quitar día</button>}</>}>
           {shownOrders.length === 0 ? <Empty icon="orders" text="No hay pedidos para mostrar." /> : (
             <div className="list">{shownOrders.map((o) => (
               <div key={o.id}>
@@ -198,6 +204,9 @@ export default function Orders({ session }) {
               </div>))}</div>
           )}
         </Card>
+        <Card title="Calendario de pedidos" subtitle="Toca un día para filtrar"><CalendarGrid month={calMonth} onMonth={setCalMonth} markers={orderMarkers} selected={calDay} onSelect={setCalDay} heat />
+          <div className="legend" style={{ marginTop: 12 }}><span><i style={{ background: "var(--warn)" }} />Pendiente</span><span><i style={{ background: "var(--info)" }} />En revisión</span><span><i style={{ background: "var(--good)" }} />Completado</span></div></Card>
+        </div>
       )}
     </>
   );

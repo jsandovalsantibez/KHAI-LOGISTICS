@@ -72,6 +72,7 @@ const OPS = {
   "orders:list": (_, p) => db.listOrders(p),
   "orders:get": (_, p) => db.getOrderRequest(p),
   "orders:update-status": (_, p) => db.updateOrderStatus(p),
+  "stats:get": (_, p) => db.getStats(p),
   "notifications:list": () => db.listNotifications(),
   "notifications:read": (_, p) => db.markNotificationRead(p),
   "notifications:read-all": () => db.markAllNotificationsRead(),

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { call } from "./api.js";
 import { Badge, Card, Empty, PageHead, useToast } from "./ui.jsx";
+import { CalendarGrid } from "./Calendar.jsx";
 import { fmtNum, monthKey, monthLabel, shiftMonth, ORDER_STATUS } from "./util.js";
 
-const DOW = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
 export default function History() {
   const toast = useToast();
@@ -19,19 +19,14 @@ export default function History() {
   const items = useMemo(() => data.items.filter((i) => filter === "all" || i.entryType === filter), [data, filter]);
   const byDate = useMemo(() => items.reduce((m, i) => ((m[i.movementDate] ||= []).push(i), m), {}), [items]);
 
-  const cells = useMemo(() => {
-    const [y, mo] = month.split("-").map(Number);
-    const first = new Date(y, mo - 1, 1), offset = (first.getDay() + 6) % 7, days = new Date(y, mo, 0).getDate();
-    return [...Array(offset).fill(null), ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`)];
-  }, [month]);
-
   const show = (i) => {
     if (open === i.historyKey) { setOpen(null); return; }
     setOpen(i.historyKey); setSheet(0); setDetail(null);
     call("history:get-record", { entryType: i.entryType, recordId: i.id }).then(setDetail).catch((e) => toast(e.message, "err"));
   };
-  const visibleDates = day ? [day] : Object.keys(byDate).sort().reverse();
   const tone = (i) => (i.entryType === "movement" ? "var(--info)" : i.statusKey === "pending" ? "var(--warn)" : i.statusKey === "reviewed" ? "var(--brand)" : "var(--good)");
+  const markers = useMemo(() => Object.fromEntries(Object.entries(byDate).map(([d, l]) => [d, l.map(tone)])), [byDate]);
+  const visibleDates = day ? [day] : Object.keys(byDate).sort().reverse();
 
   return (
     <>
@@ -69,14 +64,9 @@ export default function History() {
             </div>
           ))}
         </Card>
-        <Card title={monthLabel(month)} subtitle={`${data.totalExports || 0} registros`} actions={<><button className="btn btn--ghost btn--sm" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button><button className="btn btn--ghost btn--sm" onClick={() => setMonth(monthKey())}>Hoy</button><button className="btn btn--ghost btn--sm" onClick={() => setMonth(shiftMonth(month, 1))}>›</button></>}>
-          <div className="calendar">
-            {DOW.map((d) => <div key={d} className="calendar__dow">{d}</div>)}
-            {cells.map((c, n) => c ? (
-              <button key={c} className={`day ${byDate[c] ? "has" : ""} ${day === c ? "on" : ""}`} onClick={() => setDay(day === c ? "" : c)}>
-                <span>{Number(c.slice(8))}</span>{byDate[c] && <small>{byDate[c].length}</small>}
-              </button>) : <div key={`e${n}`} />)}
-          </div>
+        <Card title="Calendario" subtitle={`${data.totalExports || 0} registros en ${monthLabel(month)}`} actions={<button className="btn btn--ghost btn--sm" onClick={() => setMonth(monthKey())}>Hoy</button>}>
+          <CalendarGrid month={month} onMonth={setMonth} markers={markers} selected={day} onSelect={setDay} heat />
+          <div className="legend" style={{ marginTop: 12 }}><span><i style={{ background: "var(--info)" }} />Salida</span><span><i style={{ background: "var(--warn)" }} />Pedido pendiente</span><span><i style={{ background: "var(--brand)" }} />Revisado</span><span><i style={{ background: "var(--good)" }} />Completado</span></div>
         </Card>
       </div>
     </>
