@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#050506">
+  <link rel="icon" href="/assets/ragnar-logo.png">
+  <style>@media (max-width:560px){.site-actions{flex-wrap:wrap;justify-content:center;width:100%}}</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Khai Logistic | Pedidos</title>
+  <link rel="stylesheet" href="./styles/base.css">
+  <link rel="stylesheet" href="./styles/modules.css">
+  <link rel="stylesheet" href="./styles/orders.css">
+</head>
+<body data-view="orders" data-requires-auth="true" data-required-module="orders">
+  <div class="site-bg"></div>
+  <div class="site-noise"></div>
+
+  <header class="site-header">
+    <div class="site-header__inner">
+      <div class="site-header__lead">
+        <a class="button button--ghost back-button" href="./modules.html">Volver</a>
+        <a class="brand brand--wordmark" href="./modules.html">
+          <span class="brand__copy">
+            <strong>Khai Logistic</strong>
+            <small>Modulo de pedidos</small>
+          </span>
+        </a>
+      </div>
+
+      <div class="site-actions">
+        <div class="notification-shell" id="siteNotifications" hidden></div>
+        <button class="theme-toggle" type="button" data-theme-toggle>
+          <span class="theme-toggle__dot"></span>
+          <span data-theme-toggle-label>Claro</span>
+        </button>
+        <button class="button button--ghost" type="button" data-logout-button hidden>Salir</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell shell-wide orders-app">
+    <section class="orders-hero surface">
+      <div>
+        <div class="eyebrow">Pedidos por local</div>
+        <h1 class="headline">Controla stock, define alertas y emite pedidos hacia Cmeriño</h1>
+        <p class="copy">
+          Cada usuario opera solo en sus locales asignados. Cmeriño puede revisar cada sede, subir inventarios,
+          ajustar umbrales y recibir los pedidos entrantes desde una sola bandeja.
+        </p>
+      </div>
+
+      <div class="orders-session">
+        <span class="orders-session__label">Sesion activa</span>
+        <strong id="ordersSessionName">Cargando...</strong>
+        <small id="ordersSessionRole">Verificando permisos...</small>
+      </div>
+    </section>
+
+    <section class="modules-grid orders-submodules">
+      <button class="module-card module-card--primary orders-submodule-card" type="button" data-orders-jump="review" aria-pressed="false">
+        <span class="module-card__icon" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span class="module-card__eyebrow">Submodulo</span>
+        <strong>Revisar pedidos</strong>
+        <p>Abre el listado recibido, revisa cada solicitud y entra a su detalle completo.</p>
+      </button>
+
+      <button class="module-card orders-submodule-card" type="button" data-orders-jump="generate" aria-pressed="false">
+        <span class="module-card__icon" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span class="module-card__eyebrow">Submodulo</span>
+        <strong>Generar pedidos</strong>
+        <p>Sube inventario, configura alertas y arma una nueva solicitud para el local activo.</p>
+      </button>
+    </section>
+
+    <section class="orders-top-grid" data-orders-section="generate" hidden>
+      <article class="surface orders-panel">
+        <div class="orders-panel__head">
+          <div>
+            <div class="eyebrow">Inventario del local</div>
+            <h2 class="section-title">Cargar base de stock</h2>
+          </div>
+        </div>
+
+        <div class="orders-field-grid orders-field-grid--upload">
+          <label class="orders-field">
+            <span>Local o bodega activa</span>
+            <select id="ordersLocationSelect"></select>
+          </label>
+          <div class="orders-field orders-field--file">
+            <span>Archivo de inventario</span>
+            <input type="file" id="ordersInventoryFile" accept=".xlsx,.xls,.csv">
+            <label for="ordersInventoryFile" class="orders-file-btn">Cargar base para el local seleccionado</label>
+          </div>
+        </div>
+
+        <div class="orders-meta-box" id="ordersInventoryMeta">
+          Selecciona un local, carga la base del inventario y el sistema clasificara el stock por producto.
+        </div>
+
+        <div class="orders-alert-grid">
+          <article class="orders-alert-card orders-alert-card--low">
+            <span>Stock bajo</span>
+            <strong id="ordersLowCount">0</strong>
+          </article>
+          <article class="orders-alert-card orders-alert-card--medium">
+            <span>Stock medio</span>
+            <strong id="ordersMediumCount">0</strong>
+          </article>
+          <article class="orders-alert-card orders-alert-card--high">
+            <span>Stock alto</span>
+            <strong id="ordersHighCount">0</strong>
+          </article>
+        </div>
+      </article>
+
+      <article class="surface orders-panel">
+        <div class="orders-panel__head">
+          <div>
+            <div class="eyebrow">Umbrales por producto</div>
+            <h2 class="section-title">Configurar alertas</h2>
+          </div>
+        </div>
+
+        <div class="orders-threshold-card" id="ordersThresholdCard">
+          <div class="orders-threshold-card__empty">Selecciona un producto del inventario para ajustar su stock bajo y medio.</div>
+          <div class="orders-threshold-card__content" id="ordersThresholdContent" hidden>
+            <strong id="ordersThresholdProduct">-</strong>
+            <small id="ordersThresholdMeta">-</small>
+            <div class="orders-field-grid">
+              <label class="orders-field">
+                <span>Limite stock bajo</span>
+                <input type="number" id="ordersLowThreshold" min="0" step="1">
+              </label>
+              <label class="orders-field">
+                <span>Limite stock medio</span>
+                <input type="number" id="ordersMediumThreshold" min="1" step="1">
+              </label>
+            </div>
+            <button class="button button--primary" type="button" id="ordersSaveThreshold">Guardar umbrales</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="orders-layout" data-orders-section="generate" hidden>
+      <article class="surface orders-panel orders-panel--wide">
+        <div class="orders-panel__head orders-panel__head--spread">
+          <div>
+            <div class="eyebrow">Inventario cargado</div>
+            <h2 class="section-title">Productos del local</h2>
+          </div>
+          <div class="orders-tools">
+            <input type="search" id="ordersInventorySearch" placeholder="Buscar codigo o producto">
+            <select id="ordersStatusFilter">
+              <option value="all">Todo el stock</option>
+              <option value="low">Solo stock bajo</option>
+              <option value="medium">Solo stock medio</option>
+              <option value="high">Solo stock alto</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="orders-table-wrap">
+          <table class="orders-table">
+            <thead>
+              <tr>
+                <th>Codigo</th>
+                <th>Producto</th>
+                <th>PCS</th>
+                <th>Stock</th>
+                <th>Estado</th>
+                <th>Umbral bajo</th>
+                <th>Umbral medio</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="ordersInventoryBody">
+              <tr><td colspan="8" class="orders-empty">Aun no hay inventario cargado.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <aside class="orders-side">
+        <article class="surface orders-panel">
+          <div class="orders-panel__head">
+            <div>
+              <div class="eyebrow">Generar pedido</div>
+              <h2 class="section-title">Armar solicitud</h2>
+            </div>
+          </div>
+
+          <div class="orders-field-grid">
+            <label class="orders-field">
+              <span>Codigo</span>
+              <input type="text" id="ordersCodeInput" placeholder="Selecciona un producto desde la tabla" readonly>
+            </label>
+            <label class="orders-field">
+              <span>Embalajes</span>
+              <input type="number" id="ordersPacksInput" min="0" step="1" placeholder="0">
+            </label>
+            <label class="orders-field">
+              <span>Unidades</span>
+              <input type="number" id="ordersUnitsInput" min="0" step="1" placeholder="0">
+            </label>
+          </div>
+
+          <div class="orders-preview" id="ordersPreview">
+            Selecciona un producto desde la tabla para preparar la linea del pedido.
+          </div>
+
+          <label class="orders-field">
+            <span>Nota del pedido</span>
+            <textarea id="ordersNoteInput" rows="3" placeholder="Observaciones para la salida"></textarea>
+          </label>
+
+          <div class="orders-action-row">
+            <button class="button button--secondary" type="button" id="ordersAddLine">Agregar linea</button>
+            <button class="button button--ghost" type="button" id="ordersClearDraft">Limpiar</button>
+          </div>
+
+          <div class="orders-table-wrap orders-table-wrap--compact">
+            <table class="orders-table orders-table--compact">
+              <thead>
+                <tr>
+                  <th>Codigo</th>
+                  <th>Producto</th>
+                  <th>Total</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="ordersDraftBody">
+                <tr><td colspan="4" class="orders-empty">Todavia no hay lineas en el pedido.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <button class="button button--primary orders-submit" type="button" id="ordersSubmitButton">Enviar pedido</button>
+        </article>
+      </aside>
+    </section>
+
+    <section class="orders-review-stack" data-orders-section="review" hidden>
+      <article class="surface orders-panel">
+        <div class="orders-panel__head orders-panel__head--spread">
+          <div>
+            <div class="eyebrow">Bandeja de pedidos</div>
+            <h2 class="section-title">Listado recibido</h2>
+          </div>
+          <div class="orders-badge" id="ordersInboxCount">0</div>
+        </div>
+
+        <div class="orders-review-tools">
+          <label class="orders-field">
+            <span>Local o bodega activa</span>
+            <select id="ordersReviewLocationSelect"></select>
+          </label>
+        </div>
+
+        <div class="orders-review-layout">
+          <div class="orders-inbox" id="ordersInboxList">
+            <div class="orders-empty">No hay pedidos registrados para este local.</div>
+          </div>
+
+          <div class="orders-detail" id="ordersDetail">
+            <div class="orders-detail__empty" id="ordersDetailEmpty">Selecciona un pedido del listado para ver su detalle.</div>
+            <div class="orders-detail__content" id="ordersDetailContent" hidden>
+              <div class="orders-detail__head">
+                <div>
+                  <strong id="ordersDetailTitle">Pedido</strong>
+                  <small id="ordersDetailMeta">-</small>
+                </div>
+                <div class="orders-badge" id="ordersDetailStatus">Pendiente</div>
+              </div>
+              <p id="ordersDetailNote">Sin observaciones.</p>
+              <div class="orders-detail__actions" id="ordersDetailActions" hidden>
+                <button class="button button--ghost" type="button" data-order-status="reviewed">Marcar en revision</button>
+                <button class="button button--primary" type="button" data-order-status="completed">Marcar completado</button>
+              </div>
+              <div class="orders-table-wrap orders-table-wrap--compact">
+                <table class="orders-table orders-table--compact">
+                  <thead>
+                    <tr>
+                      <th>Codigo</th>
+                      <th>Producto</th>
+                      <th>Total</th>
+                      <th>Stock</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ordersDetailBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <div class="orders-toast" id="ordersToast"></div>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/khai-web.js"></script>
+  <script src="/vendor/xlsx.js"></script>
+  <script src="./scripts/shell.js"></script>
+  <script src="./scripts/orders.js"></script>
+</body>
+</html>

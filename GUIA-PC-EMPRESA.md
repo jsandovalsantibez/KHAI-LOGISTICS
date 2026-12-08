@@ -5,7 +5,7 @@
 2. Bajar el repo: `git clone https://github.com/jsandovalsantibez/KHAI-LOGISTICS.git` (o copiar la carpeta).
 3. `cd KHAI-LOGISTICS\KHAI-DEV` y `npm install`.
 4. `npm start`. La consola muestra la **clave del agente** (cópiala) y el puerto 3000.
-5. Abrir http://localhost:3000 (la interfaz de siempre: logo de Khai, tema claro/oscuro, módulos). Usuario: el superusuario de la base semilla (la contraseña es la de la app actual).
+5. Abrir http://localhost:3000 (dashboard nuevo con menú lateral; el diseño anterior sigue en /legacy/). Usuario: el superusuario de la base semilla (la contraseña es la de la app actual).
    - Para usar tus datos actuales: copia `%APPDATA%\khai-logistic\khai-logistic.sqlite3` a `KHAI-DEV\data\` (créala si no existe) **antes** del paso 4.
 
 ### Usuario y contraseña
@@ -26,7 +26,8 @@ La base semilla trae el superusuario `cmeriño`. Si no sabes su contraseña (o q
 
 ## 4. Acceso desde afuera (HTTPS)
 - Cloudflare Tunnel: instalar `cloudflared`, `cloudflared tunnel --url http://localhost:3000` para probar (da una URL https). Para uso fijo, túnel con dominio propio.
-- Si el front va en Vercel: proyecto con Root Directory `KHAI-DEV`, Build Command `npm run build:static`, Output Directory `dist-static` y variable `KHAI_API_URL` = URL del túnel. En el servidor, `KHAI_CORS_ORIGIN` = URL de Vercel.
+- Si el front va en Vercel: proyecto con Root Directory `frontend` (Vite se detecta solo) y variable `VITE_API_URL` = URL del túnel (sin `/` final). En el servidor, `KHAI_CORS_ORIGIN` = URL de Vercel.
+- Para modificar el front: en `frontend/` correr `npm install` y `npm run build` (compila a `KHAI-DEV/public`, que va versionado).
 
 ## 5. Dejarlo permanente
 - Servicio de Windows (por ejemplo con NSSM): `node server\server.js` en KHAI-DEV; lo mismo para el agente y `cloudflared`.

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#050506">
+  <link rel="icon" href="/assets/ragnar-logo.png">
+  <style>@media (max-width:560px){.site-actions{flex-wrap:wrap;justify-content:center;width:100%}}</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Khai Logistic | Login</title>
+  <link rel="stylesheet" href="./styles/base.css">
+  <link rel="stylesheet" href="./styles/login.css">
+</head>
+<body data-view="login" class="login-body">
+  <main class="login-shell">
+    <section class="login-canvas surface">
+      <button class="theme-toggle login-theme-toggle" type="button" data-theme-toggle>
+        <span class="theme-toggle__dot"></span>
+        <span data-theme-toggle-label>Claro</span>
+      </button>
+
+      <div class="login-canvas__art" aria-hidden="true"></div>
+
+      <article class="login-panel">
+        <div class="login-panel__brand">
+          <div class="login-panel__copy">
+            <strong>Khai Logistic</strong>
+            <small>desktop erp</small>
+          </div>
+        </div>
+
+        <div class="login-panel__intro">
+          <span class="login-panel__eyebrow">Acceso operativo</span>
+          <h1>Iniciar sesion</h1>
+          <p>Ordena inventario, movimientos y modulos desde un solo escritorio local.</p>
+        </div>
+
+        <div class="login-alert" id="loginAlert" hidden></div>
+
+        <form class="login-form" id="loginForm">
+          <label class="login-input">
+            <span class="login-input__icon" aria-hidden="true"></span>
+            <input
+              type="text"
+              id="username"
+              autocomplete="username"
+              placeholder="Usuario"
+              required
+            >
+          </label>
+
+          <label class="login-input">
+            <span class="login-input__icon login-input__icon--lock" aria-hidden="true"></span>
+            <input
+              type="password"
+              id="password"
+              autocomplete="current-password"
+              placeholder="Contrasena"
+              required
+            >
+          </label>
+
+          <button class="button button--primary login-submit" id="loginSubmit" type="submit">Entrar</button>
+        </form>
+      </article>
+    </section>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/khai-web.js"></script>
+  <script src="./scripts/shell.js"></script>
+  <script src="./scripts/login.js"></script>
+</body>
+</html>

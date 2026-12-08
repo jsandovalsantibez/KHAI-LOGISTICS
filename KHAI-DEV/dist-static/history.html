@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#050506">
+  <link rel="icon" href="/assets/ragnar-logo.png">
+  <style>@media (max-width:560px){.site-actions{flex-wrap:wrap;justify-content:center;width:100%}}</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Khai Logistic | Historial</title>
+  <link rel="stylesheet" href="./styles/base.css">
+  <link rel="stylesheet" href="./styles/history.css">
+</head>
+<body data-view="history" data-requires-auth="true" data-required-module="history">
+  <div class="site-bg"></div>
+  <div class="site-noise"></div>
+
+  <header class="site-header">
+    <div class="site-header__inner">
+      <div class="site-header__lead">
+        <a class="button button--ghost back-button" href="./modules.html">Volver</a>
+        <a class="brand brand--wordmark" href="./modules.html">
+          <span class="brand__copy">
+            <strong>Khai Logistic</strong>
+            <small>Modulo de historial</small>
+          </span>
+        </a>
+      </div>
+
+      <div class="site-actions">
+        <div class="notification-shell" id="siteNotifications" hidden></div>
+        <button class="theme-toggle" type="button" data-theme-toggle>
+          <span class="theme-toggle__dot"></span>
+          <span data-theme-toggle-label>Claro</span>
+        </button>
+        <button class="button button--ghost" type="button" data-logout-button hidden>Salir</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell shell-wide history-app">
+    <section class="history-hero surface">
+      <div>
+        <div class="eyebrow">Historial operativo</div>
+        <h1 class="headline">Revisa todas las tablas descargadas desde siempre</h1>
+        <p class="copy">
+          Cada Excel exportado tambien queda guardado en SQLite, con sus hojas y filas listas para revisar.
+        </p>
+      </div>
+
+      <div class="history-hero__stats">
+        <div class="history-stat">
+          <span>Mes</span>
+          <strong id="historyCurrentMonthLabel">-</strong>
+        </div>
+        <div class="history-stat">
+          <span>Actividades totales</span>
+          <strong id="historyTotalExports">0</strong>
+        </div>
+        <div class="history-stat">
+          <span>Fecha activa</span>
+          <strong id="historySelectedDateLabel">Sin fecha</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="history-layout">
+      <article class="surface history-calendar-card">
+        <div class="history-calendar-top">
+          <div>
+            <div class="eyebrow">Calendario</div>
+            <h2 class="section-title" id="historyMonthTitle">Cargando...</h2>
+          </div>
+
+          <div class="history-calendar-actions">
+            <label class="history-filter">
+              <span>Mostrar</span>
+              <select id="historyTypeFilter">
+                <option value="all">Todo</option>
+                <option value="movement">Salidas</option>
+                <option value="order">Pedidos</option>
+              </select>
+            </label>
+            <button class="button button--ghost history-nav-button" type="button" id="historyPrevMonth">Mes anterior</button>
+            <button class="button button--ghost history-nav-button" type="button" id="historyNextMonth">Mes siguiente</button>
+          </div>
+        </div>
+
+        <div class="history-weekdays">
+          <span>Lun</span>
+          <span>Mar</span>
+          <span>Mie</span>
+          <span>Jue</span>
+          <span>Vie</span>
+          <span>Sab</span>
+          <span>Dom</span>
+        </div>
+
+        <div class="history-calendar-grid" id="historyCalendarGrid"></div>
+        <p class="history-calendar-note" id="historyCalendarNote">Pasa el mouse sobre una fecha con actividad para ver una mini vista previa.</p>
+
+        <div class="history-preview-popover" id="historyPreviewPopover" hidden>
+          <div class="history-preview-head">
+            <strong id="historyPreviewTitle">Sin datos</strong>
+            <small id="historyPreviewMeta"></small>
+          </div>
+          <div class="history-preview-band" id="historyPreviewBand"></div>
+          <div class="history-preview-wrap">
+            <table class="history-preview-table">
+              <thead>
+                <tr>
+                  <th>Codigo</th>
+                  <th>Producto</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody id="historyPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+
+      <article class="surface history-day-card">
+        <div class="history-day-top">
+          <div>
+            <div class="eyebrow">Fecha seleccionada</div>
+            <h2 class="section-title" id="historyDayTitle">Sin fecha</h2>
+            <p class="copy" id="historyDayCopy">Haz clic en una fecha para abrir sus salidas y pedidos guardados.</p>
+          </div>
+        </div>
+
+        <div class="history-day-list" id="historyDayList"></div>
+      </article>
+    </section>
+
+    <section class="surface history-detail-card">
+      <div class="history-detail-top">
+        <div>
+        <div class="eyebrow">Actividad guardada</div>
+        <h2 class="section-title" id="historyDetailTitle">Selecciona una actividad del historial</h2>
+        <p class="copy" id="historyDetailCopy">Al hacer clic en una fecha se abrira aqui la salida o pedido completo.</p>
+        </div>
+
+        <div class="history-detail-meta" id="historyDetailMeta"></div>
+      </div>
+
+      <div class="history-sheet-tabs" id="historySheetTabs"></div>
+
+      <div class="history-sheet-empty" id="historySheetEmpty">
+        Aun no has abierto una actividad del historial.
+      </div>
+
+      <div class="history-sheet-panel" id="historySheetPanel" hidden>
+        <div class="history-sheet-band" id="historySheetBand"></div>
+        <div class="history-sheet-summary" id="historySheetSummary"></div>
+        <div class="history-sheet-wrap">
+          <table class="history-sheet-table">
+            <thead>
+              <tr>
+                <th>Codigo</th>
+                <th>Producto</th>
+                <th>EMB</th>
+                <th>UNID</th>
+                <th>PCS</th>
+                <th>Total PCS</th>
+              </tr>
+            </thead>
+            <tbody id="historySheetBody"></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2">TOTAL</td>
+                <td id="historyTotalPacks">0</td>
+                <td id="historyTotalLooseUnits">0</td>
+                <td></td>
+                <td id="historyTotalUnits">0</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/khai-web.js"></script>
+  <script src="./scripts/shell.js"></script>
+  <script src="./scripts/history.js"></script>
+</body>
+</html>

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#050506">
+  <link rel="icon" href="/assets/ragnar-logo.png">
+  <style>@media (max-width:560px){.site-actions{flex-wrap:wrap;justify-content:center;width:100%}}</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Khai Logistic | Dashboard</title>
+  <link rel="stylesheet" href="./styles/base.css">
+  <link rel="stylesheet" href="./styles/dashboard.css">
+</head>
+<body data-view="dashboard" data-requires-auth="true" data-required-module="dashboard">
+  <div class="site-bg"></div>
+  <div class="site-noise"></div>
+
+  <header class="site-header">
+    <div class="site-header__inner">
+      <div class="site-header__lead">
+        <a class="button button--ghost back-button" href="./modules.html">Volver</a>
+        <a class="brand brand--wordmark" href="./modules.html">
+          <span class="brand__copy">
+            <strong>Khai Logistic</strong>
+            <small>Modulo de logistica</small>
+          </span>
+        </a>
+      </div>
+
+      <div class="site-actions">
+        <div class="notification-shell" id="siteNotifications" hidden></div>
+        <button class="theme-toggle" type="button" data-theme-toggle>
+          <span class="theme-toggle__dot"></span>
+          <span data-theme-toggle-label>Claro</span>
+        </button>
+        <button class="button button--ghost" type="button" data-logout-button hidden>Salir</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell shell-wide">
+    <section class="log-app">
+      <section class="log-hero">
+        <article class="log-card log-hero-main">
+          <div class="log-hero-top">
+            <div class="log-chip"><span>Modulo logistico</span><span>Operacion local</span></div>
+            <div class="log-hero-pills">
+              <span class="log-mini-pill">Carga base</span>
+              <span class="log-mini-pill">Movimiento</span>
+              <span class="log-mini-pill">Exportacion XLSX</span>
+              <span class="log-mini-pill">SQLite por usuario</span>
+            </div>
+          </div>
+          <h1>Dashboard logistico</h1>
+          <p class="log-copy log-copy-hero">
+            Carga inventario, arma salidas por codigo y exporta la planilla final desde escritorio.
+          </p>
+        </article>
+      </section>
+
+      <section class="log-top">
+        <article class="log-card">
+          <div class="log-head">
+            <div>
+              <div class="log-label">Bases por bodega</div>
+              <h2 class="log-title">Carga de inventario</h2>
+              <p class="log-copy">Sube una base distinta por cada origen que necesites usar.</p>
+            </div>
+            <div class="log-status" id="inventoryStatus">Sin base</div>
+          </div>
+          <div class="log-stack">
+            <label class="log-field">
+              <span>Bodega de esta base</span>
+              <select id="inventoryLocation"></select>
+            </label>
+            <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+            <label for="fileInput" class="log-btn log-btn-primary log-file-btn">Cargar base para la bodega seleccionada</label>
+            <div class="log-meta-box" id="fileMeta">
+              <strong>Esperando bases</strong>
+              Carga una base por bodega para habilitar la busqueda por codigo desde cada origen.
+            </div>
+            <div class="log-source-list" id="inventorySourceList"></div>
+            <div class="log-stats">
+              <div class="log-stat"><small>Productos</small><strong id="statProducts">0</strong></div>
+              <div class="log-stat"><small>Filas salida</small><strong id="statLines">0</strong></div>
+              <div class="log-stat"><small>Total embalajes</small><strong id="statPacks">0</strong></div>
+              <div class="log-stat"><small>Total unidades</small><strong id="statUnits">0</strong></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="log-card">
+          <div class="log-head">
+            <div>
+              <div class="log-label">Movimiento</div>
+              <h2 class="log-title">Configurar salida</h2>
+              <p class="log-copy" id="configSummary">Origen por fila, un destino y fecha.</p>
+            </div>
+            <div class="log-head-side">
+              <div class="log-header-state" id="headerState">Encabezado libre</div>
+            </div>
+          </div>
+          <div class="log-fields">
+            <label class="log-field"><span>Destino</span><select id="destination"></select></label>
+            <label class="log-field"><span>Fecha</span><input type="date" id="movementDate"></label>
+          </div>
+          <div class="log-row" style="margin-top:18px">
+            <button class="log-btn log-btn-ghost" type="button" id="toggleHeaderLock" hidden>Editar encabezado</button>
+            <button class="log-btn log-btn-secondary" type="button" id="focusBuilder">Preparar salida</button>
+            <button class="log-btn log-btn-ghost" type="button" id="clearMovement">Limpiar tabla</button>
+            <button class="log-btn log-btn-primary" type="button" id="exportXlsx" disabled>Descargar XLSX</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="log-build">
+        <article class="log-card" id="builderCard">
+          <div class="log-head">
+            <div>
+              <div class="log-label">Ingreso por codigo</div>
+              <h2 class="log-title">Agregar productos</h2>
+              <p class="log-copy">Origen, codigo, embalajes completos y unidades sueltas.</p>
+            </div>
+          </div>
+          <div class="log-stack">
+            <label class="log-field" id="lineOriginField"><span>Origen de esta fila</span><select id="lineOrigin"></select></label>
+            <label class="log-field"><span>Codigo</span><input type="text" id="codeInput" placeholder="Ej: 719 o LR719" autocomplete="off"></label>
+            <div class="log-quantity-grid">
+              <label class="log-field"><span>Embalajes completos</span><input type="number" id="packsInput" min="0" step="1" placeholder="Ej: 1"></label>
+              <label class="log-field"><span>Unidades sueltas</span><input type="number" id="unitsInput" min="0" step="1" placeholder="Ej: 25"></label>
+            </div>
+            <div class="log-meta-box log-meta-box--compact">
+              <strong>Despacho flexible</strong>
+              Si no mandan el embalaje completo puedes ingresar solo unidades. El total se calcula segun los PCS por embalaje.
+            </div>
+            <div class="log-builder-mode" id="builderMode">Modo agregar</div>
+            <div class="log-row">
+              <button class="log-btn log-btn-primary" type="button" id="addLine">Agregar a la tabla</button>
+              <button class="log-btn log-btn-ghost" type="button" id="cancelEdit" hidden>Cancelar edicion</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="log-preview log-preview-empty" id="preview">
+          <div>
+            <div class="log-label">Vista rapida</div>
+            <h3>Sin producto seleccionado</h3>
+            <p class="log-copy">Carga una base para la bodega de origen y escribe un codigo para ver nombre, PCS y existencias.</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="log-card log-sheet-card">
+        <div class="log-sheet">
+          <div class="log-sheet-top">
+            <div><small>Vista previa</small><h2 class="log-title">Planilla de salida</h2></div>
+            <div class="log-sheet-tag" id="sheetTag">0 filas activas</div>
+          </div>
+          <div class="log-band" id="sheetBand">INGRESO ALMARZA DE KM90-1 26/03/2026</div>
+          <div class="log-empty-sheet" id="emptySheet">La tabla aparecera aqui cuando agregues productos al movimiento.</div>
+          <div class="log-sheet-wrap" id="sheetWrap" hidden>
+            <table class="log-sheet-table">
+              <thead><tr><th>Codigo</th><th id="originColumnHead">Origen</th><th>Producto</th><th>EMB</th><th>UNID</th><th>PCS</th><th>Total PCS</th><th>Acciones</th></tr></thead>
+              <tbody id="movementBody"></tbody>
+              <tfoot><tr><td colspan="3" id="totalLabelCell">TOTAL</td><td id="totalPacksCell">0</td><td id="totalLooseUnitsCell">0</td><td></td><td id="totalUnitsCell">0</td><td></td></tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="log-card" style="margin-top:18px">
+        <div class="log-inv-top">
+          <div>
+            <div class="log-label">Base cargada</div>
+            <h2 class="log-title">Vista del inventario</h2>
+          </div>
+          <div class="log-tools">
+            <div class="log-tools-inline">
+              <input type="search" class="log-search" id="inventorySearch" placeholder="Buscar en toda la tabla">
+              <button class="log-btn log-btn-ghost log-btn-small" type="button" id="inventoryClearFilters">Limpiar filtros</button>
+            </div>
+            <div class="log-count" id="inventoryCount">0 resultados</div>
+          </div>
+        </div>
+        <div class="log-table-wrap">
+          <table class="log-inv-table">
+            <thead>
+              <tr>
+                <th><button class="log-sort-btn" type="button" data-inventory-sort="location"><span>Origen</span><span class="log-sort-indicator" data-sort-indicator="location"></span></button></th>
+                <th><button class="log-sort-btn" type="button" data-inventory-sort="code"><span>Codigo</span><span class="log-sort-indicator" data-sort-indicator="code"></span></button></th>
+                <th><button class="log-sort-btn" type="button" data-inventory-sort="product"><span>Producto</span><span class="log-sort-indicator" data-sort-indicator="product"></span></button></th>
+                <th><button class="log-sort-btn" type="button" data-inventory-sort="pcs"><span>PCS x embalaje</span><span class="log-sort-indicator" data-sort-indicator="pcs"></span></button></th>
+                <th><button class="log-sort-btn" type="button" data-inventory-sort="stock"><span>Existencia</span><span class="log-sort-indicator" data-sort-indicator="stock"></span></button></th>
+                <th><button class="log-sort-btn" type="button" data-inventory-sort="cost"><span>Precio costo</span><span class="log-sort-indicator" data-sort-indicator="cost"></span></button></th>
+                <th><button class="log-sort-btn" type="button" data-inventory-sort="sale"><span>Precio venta</span><span class="log-sort-indicator" data-sort-indicator="sale"></span></button></th>
+              </tr>
+              <tr class="log-inv-filters">
+                <th><input type="text" class="log-filter-input" id="inventoryLocationFilter" placeholder="Filtrar"></th>
+                <th><input type="text" class="log-filter-input" id="inventoryCodeFilter" placeholder="Filtrar"></th>
+                <th><input type="text" class="log-filter-input" id="inventoryProductFilter" placeholder="Filtrar"></th>
+                <th><input type="text" class="log-filter-input" id="inventoryPcsFilter" list="inventoryNumericPresets" placeholder=">0 o =40"></th>
+                <th><input type="text" class="log-filter-input" id="inventoryStockFilter" list="inventoryStockPresets" value=">0" placeholder=">0 o =0"></th>
+                <th><input type="text" class="log-filter-input" id="inventoryCostFilter" list="inventoryNumericPresets" placeholder=">0"></th>
+                <th><input type="text" class="log-filter-input" id="inventorySaleFilter" list="inventoryNumericPresets" placeholder=">0"></th>
+              </tr>
+            </thead>
+            <tbody id="inventoryBody"><tr><td colspan="7" class="log-empty">Aun no hay bases cargadas.</td></tr></tbody>
+          </table>
+        </div>
+        <datalist id="inventoryNumericPresets">
+          <option value=">0"></option>
+          <option value="=0"></option>
+          <option value=">=10"></option>
+          <option value=">=100"></option>
+          <option value="<10"></option>
+        </datalist>
+        <datalist id="inventoryStockPresets">
+          <option value=">0"></option>
+          <option value="=0"></option>
+          <option value=">=1"></option>
+          <option value="<=0"></option>
+        </datalist>
+      </section>
+    </section>
+
+    <div class="log-toast" id="toast"></div>
+    <div class="log-modal-backdrop" id="confirmModal" hidden>
+      <div class="log-modal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+        <div class="log-label">Confirmacion</div>
+        <h3 id="confirmModalTitle">Editar encabezado del movimiento</h3>
+        <p class="log-copy">
+          Ya tienes una tabla en curso. Si desbloqueas el encabezado podras cambiar origen, destino o
+          fecha para corregir el inicio del movimiento.
+        </p>
+        <div class="log-modal-actions">
+          <button class="log-btn log-btn-ghost" type="button" id="cancelModal">Cancelar</button>
+          <button class="log-btn log-btn-primary" type="button" id="confirmUnlock">Si, quiero editar</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/khai-web.js"></script>
+  <script src="/vendor/xlsx.js"></script>
+  <script src="./scripts/shell.js"></script>
+  <script src="./scripts/dashboard-app.js"></script>
+</body>
+</html>
