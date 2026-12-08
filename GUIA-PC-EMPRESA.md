@@ -4,9 +4,9 @@
 1. Instalar **Node.js 22 LTS** (nodejs.org). Verificar: `node -v`.
 2. Bajar el repo: `git clone https://github.com/jsandovalsantibez/KHAI-LOGISTICS.git` (o copiar la carpeta).
 3. `cd KHAI-LOGISTICS\KHAI-DEV` y `npm install`.
-4. `npm start`. La consola muestra la **clave del agente** (cópiala) y el puerto 3000.
-5. Abrir http://localhost:3000. Usuario: el superusuario de la base semilla (la contraseña es la de la app actual).
-   - Para usar tus datos actuales: copia `%APPDATA%\khai-logistic\khai-logistic.sqlite3` a `KHAI-DEV\data\` **antes** del paso 4.
+4. (Opcional, para el front React) `npm run build:web`. Luego `npm start`. La consola muestra la **clave del agente** (cópiala) y el puerto 3000.
+5. Abrir http://localhost:3000 (React; el front clásico queda en /legacy/). Usuario: el superusuario de la base semilla (la contraseña es la de la app actual).
+   - Para usar tus datos actuales: copia `%APPDATA%\khai-logistic\khai-logistic.sqlite3` a `KHAI-DEV\data\` (créala si no existe) **antes** del paso 4.
 
 ## 2. Probar el sitio
 - Desde el celular en la misma WiFi: `http://IP-DEL-PC:3000` (ver IP con `ipconfig`). Permitir el puerto 3000 en el firewall de Windows.

@@ -5,6 +5,7 @@
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",
+    "build:web": "npm --prefix ../frontend install && npm --prefix ../frontend run build",
     "check": "node --check server/server.js && node --check web/khai-web.js && node --check web/sw.js"
   },
   "dependencies": {

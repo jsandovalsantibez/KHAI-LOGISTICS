@@ -88,3 +88,9 @@ Ver `PLAN-EN-LINEA.md`: lectura de eleventa por Firebird, backend en casa, PWA e
 - Bug 1 y 2 corregidos: `nowSql()` guarda hora de Chile (America/Santiago), así las pantallas y el Historial agrupan bien. Los registros viejos ya guardados siguen en UTC.
 - Bug 3: el borrador de pedido se vacía al cambiar de local (front viejo; React ya lo hacía). Bug 4: typo `appId` corregido.
 - Sin corregir: bugs 5–9 (riesgos de diseño), códigos distintos entre locales (K90 vs Almarza).
+
+## Etapa 5 (2026-12-08): KHAI-DEV independiente de Electron
+- Electron salió del camino: la app de escritorio vive en `legacy-electron/` (src, package.json, resources, electron-builder). Sigue en git, sin mantenimiento.
+- `KHAI-DEV/` es autocontenido: `server/database.js` y `server/catalog.js` (copia sin Electron), `seed/ragnar.sqlite3`, `legacy-web/` (front clásico, servido en `/legacy/`) y sus propias dependencias. No carga nada de la raíz ni de `legacy-electron/`.
+- Si existe `frontend/dist` (`npm run build:web` dentro de KHAI-DEV), el servidor sirve el front React en `/` (un solo puerto, sin Vercel). Si no, redirige a `/legacy/`.
+- Ojo: `database.js` quedó duplicado (legacy-electron/src/main y KHAI-DEV/server). Los cambios nuevos van solo en KHAI-DEV.
